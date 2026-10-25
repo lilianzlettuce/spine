@@ -16,7 +16,7 @@
 			- Plant-like soft extended leaf 
 
 #### Functionality
-The tool procedurally generates a composition of curve using a random seed and renders them in a hand-drawn style.
+The tool procedurally generates a composition of curves using a random seed and renders them in a hand-drawn style.
 
 - Curves are generated and plotted using integrated curvature functions (defining turn rate as a function of arch length)
 - The Autodraw mode generates a main parent curve then randomly adds child curves along it (maximum 3 layers of children)
@@ -42,11 +42,11 @@ Users can adjust
 	- Spinal cord, neural networks
 	- Vines, roots
 	- [Fresh-water polyps](https://en.wikipedia.org/wiki/Polyp_(zoology))
-		- [Hydra Viridis](https://en.wikipedia.org/wiki/Hydra_viridissima)
-		- [Hydra vulgaris](https://en.wikipedia.org/wiki/Hydra_vulgaris)
-- Weird hybrid skeletal structures (plant + human/mammal + machine)
-- Angels from Neon Genesis Evangelion 
+		- <img width="300" alt="Pasted image 20261023181235" src="https://github.com/user-attachments/assets/82f50912-90ab-4d83-8464-4a6818403c75" /> <img width="200" alt="Pasted image 20261023181629" src="https://github.com/user-attachments/assets/d89bb45e-39cc-4d55-bcd6-7a0e98e4d5fa" />
+- Angels from Neon Genesis Evangelion
+	- <img width="300" alt="image" src="https://github.com/user-attachments/assets/9674baa7-64c3-4693-84e8-c42b3a075421" />
 - My own sketches
+	- <img width="300" alt="image" src="https://github.com/user-attachments/assets/5d44b060-3557-46d5-8cd5-76ee6c308abd" /> <img width="300" alt="IMG_7770" src="https://github.com/user-attachments/assets/eda93413-c3f8-44d7-b79d-7c9685e46178" />
 - Freeline tattoos 
 
 Aesthetics 
