@@ -1,7 +1,7 @@
 import type { Scene } from "../core/types";
 import { curveLength } from "../core/sampling";
 import { buildRibbon, inkEdge, tracePolygon } from "./ribbon";
-import { hatchRibbon, hatchToContour } from "./hatching";
+import { hatchAlongNormal, hatchToContour } from "./hatching";
 import { paperGrain } from "./paper";
 import type { RenderMode } from "../core/types";
 
@@ -26,7 +26,7 @@ const PAPER = "#f1ebdd";
 const INK = "#1b1a17";
 const VINE_COLOR = "#db5353";
 
-// Fit scene bbox into the canvas
+// Fit scene bbox into canvas
 export function fitTransform(
   scene: Scene,
   w: number,
@@ -112,7 +112,7 @@ export function renderScene(
   return v;
 }
 
-// The ink pipeline: ribbons + hatching + hand-drawn edges
+// Sketchy inked view: ribbons + hatching + hand-drawn edges
 function drawRibbonCord(
   ctx: CanvasRenderingContext2D,
   scene: Scene,
@@ -147,7 +147,7 @@ function drawRibbonCord(
       ctx.clip();
       ctx.strokeStyle = INK;
       ctx.globalAlpha = 0.85;
-      hatchToContour(ctx, ribbon, {
+      hatchAlongNormal(ctx, ribbon, {
         light: o.light,
         unit: o.unit,
         px: o.px,

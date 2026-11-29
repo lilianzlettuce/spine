@@ -1,4 +1,4 @@
-import type { Sample } from "./types";
+import type { Sample, Pt } from "./types";
 
 /** Function defining curvature (how sharply curve turns) as a function of arc length
  * It's the derivative of a curve function

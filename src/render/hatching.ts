@@ -1,9 +1,7 @@
 /**
  * Hatching for shading/contour
- * Draw regular short strokes ACROSS the ribbon (along the normal)
- * Start from whichever edge is turned away from the light, reach inward only as far as the surface is dark
  *
- * Call this while ribbon polygon is set as clip region to keep edges in
+ * !!! Call hatching functions while ribbon polygon is set as clip region to keep edges in !!!
  */
 import { hash01, noise1 } from "./noise";
 import { normalOf, tangentOf, type Ribbon } from "./ribbon";
@@ -28,7 +26,11 @@ function darkness(v: number, nl: number): number {
   return 1 - Math.min(1, Math.max(0, lit));
 }
 
-export function hatchRibbon(
+/**
+ * Draw regular short strokes ACROSS the ribbon (along the normal)
+ * Start from whichever edge is turned away from the light, reach inward only as far as the surface is dark
+ */
+export function hatchAlongNormal(
   ctx: CanvasRenderingContext2D,
   r: Ribbon,
   o: { light: number; unit: number; px: number; seed: number },
@@ -107,15 +109,12 @@ function darkReach(nl: number, side: number): number {
 const MAX_LINES = 20;
 
 /**
- * Contour hatching,
- * Groups of longer parallel strokes that run ALONG the ribbon
+ * Contour hatching - groups of longer parallel strokes that run ALONG the ribbon
  *
  * Each stroke follows the curve at a fixed position v across the width, so it bends with the
  * ribbon and tapers with it. Strokes are bundled into groups spaced along the spine:
  *
  * outer line: longest; inner lines: shorter and staggered
- *
- * Call this with the ribbon polygon set as the clip region
  */
 export function hatchToContour(
   ctx: CanvasRenderingContext2D,
