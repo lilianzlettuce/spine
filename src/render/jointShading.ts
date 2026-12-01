@@ -75,8 +75,8 @@ export function traceKnob(ctx: CanvasRenderingContext2D, k: Knob) {
 }
 
 /**
- * Darkness (0 lit … 1 dark) at distance rho (0 centre … 1 rim) and angle theta on a sphere.
- * Sphere normal = (rho·cosθ, rho·sinθ, √(1−rho²)); dot it with the 3D light (L·cosE, sinE).
+ * Darkness (0 lit, 1 dark) at distance rho (0 centre, 1 rim) and angle theta on a sphere
+ * Sphere normal = (rho·cosθ, rho·sinθ, √(1−rho²)); dot it with the 3D light (L·cosE, sinE)
  */
 function sphereDarkness(rho: number, theta: number, light: number): number {
   const lit =
@@ -86,10 +86,9 @@ function sphereDarkness(rho: number, theta: number, light: number): number {
 }
 
 /**
- * Ring hatching on a knob. Call with the knob rim set as the clip region.
- * Ring j is the rim scaled by rho_j. Each ring is drawn only where the sphere is dark there, so
- * outer rings make a long crescent on the shadow side and inner rings shrink away, leaving the
- * lit side (and the middle) blank, which reads as a highlight.
+ * Ring hatching on a knob. Call with the knob rim set as the clip region
+ * Ring j is the rim scaled by rho_j
+ * Each ring is drawn only where the sphere is dark there
  */
 export function hatchKnob(
   ctx: CanvasRenderingContext2D,
@@ -104,27 +103,29 @@ export function hatchKnob(
 ) {
   const intensity = Math.min(1, Math.max(0, o.intensity ?? 1));
   const threshold = shadingThreshold(intensity);
-  const n = k.radii.length;
-  const meanR = k.radii.reduce((a, b) => a + b, 0) / n;
+  const n = k.radii.length; // number of samples around rim
+  const meanR = k.radii.reduce((a, b) => a + b, 0) / n; // mean radius in world units
   const baseRings = Math.min(
-    8,
-    Math.max(2, Math.floor(meanR / (2.2 * o.unit))),
+    // base number of rings, more as light dims
+    4,
+    Math.max(2, Math.floor(meanR / (4 * o.unit))),
   );
   const rings = Math.min(
     12,
-    Math.max(2, Math.round(baseRings * (2 - intensity))),
-  ); // ≈ one ring per 2.2 units, denser as the light dims
+    Math.max(2, Math.round(baseRings + (12 - baseRings) * (1 - intensity))),
+  ); // ~one ring per 2.2 units, denser as the light dims
 
-  ctx.beginPath(); // all rings in ONE path, stroked once
+  ctx.beginPath(); // all rings in one path, stroked once
   for (let j = 0; j < rings; j++) {
     const rho = 1.05 - (j + 0.5) * (0.95 / rings); // starts just outside the rim (clip trims it)
     let down = false;
     for (let step = 0; step <= n; step++) {
       const idx = step % n;
       const theta = (idx / n) * Math.PI * 2;
-      const thresh = threshold + 0.1 * noise1(step * 0.35, o.seed + j * 17); // ragged arc ends
+      const thresh =
+        threshold + 0.1 * intensity * noise1(step * 0.35, o.seed + j * 17); // ragged arc ends
       if (sphereDarkness(Math.min(rho, 1), theta, o.light) < thresh) {
-        down = false; // lit here: lift the pen
+        down = false; // lit here, no shading
         continue;
       }
       const r =

@@ -40,10 +40,10 @@ export const JOINT_PRESETS: Record<string, JointArchetype> = {
     size: [1.5, 2.1],
     offset: [0, 0.3],
     lobes: [0, 2],
-    lobeAmp: [0, 0.2],
+    lobeAmp: [0.5, 0.8],
     lobeSharp: [1, 3],
-    swell: [0.2, 0.5],
-    flare: [0.3, 0.7],
+    swell: [0.2, 1],
+    flare: [0, 1],
   },
   // big smooth round balls
   idk: {
@@ -54,11 +54,23 @@ export const JOINT_PRESETS: Record<string, JointArchetype> = {
     lobes: [0, 0],
     lobeAmp: [0, 0],
     lobeSharp: [1, 1],
-    swell: [0.8, 0.8],
+    swell: [0.2, 0.8],
     flare: [0.4, 0.8],
   },
-  // lots of spiky, lobed knuckles
+  // all
   weird: {
+    tuckChance: 0,
+    flatChance: 0.25,
+    size: [1.5, 2],
+    offset: [0, 1],
+    lobes: [0, 2],
+    lobeAmp: [1, 1],
+    lobeSharp: [1, 9],
+    swell: [0.2, 0.5],
+    flare: [1, 1],
+  },
+  // lots of spiky, lobed knuckles
+  spiky: {
     tuckChance: 0.1,
     flatChance: 0.1,
     size: [1.4, 2.2],

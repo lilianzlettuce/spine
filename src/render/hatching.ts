@@ -46,24 +46,20 @@ export function hatchAlongNormal(
   const Ly = Math.sin(o.light);
 
   const { spine, width } = r;
-  const step = spine.length > 1 ? spine[1].s - spine[0].s : 4;
-  const stride = Math.max(
-    1,
-    Math.round(((3 + 3 * intensity) * o.unit) / step),
-  ); // samples between hatches
+  const hatchSpacing = (1 + 5 * intensity) * o.unit;
 
   ctx.beginPath(); // all hatches go into ONE path, stroked once (much faster)
 
-  for (
-    let i = 0;
-    i < spine.length;
-    i += stride + (hash01(i, o.seed) > 0.75 ? 1 : 0)
-  ) {
-    // ^ every so often skip an extra sample, so spacing isn't machine-regular
-    const w = width[i];
-    if (w < 2 * o.unit) continue; // too thin to hatch (near the tip)
-
+  let nextHatchAt = spine[0]?.s ?? 0;
+  for (let i = 0; i < spine.length; i++) {
     const p = spine[i];
+    if (p.s < nextHatchAt) continue;
+    nextHatchAt = p.s + hatchSpacing * (0.85 + 0.3 * hash01(i, o.seed));
+
+    const w = width[i];
+    //if (w < (0.2 + 1.8 * intensity) * o.unit) continue;
+    //if (w < 2 * o.unit) continue; // too thin to hatch (near the tip)
+
     const n = normalOf(p);
     const t = tangentOf(p);
     const half = w / 2;
@@ -152,7 +148,7 @@ export function hatchToContour(
     return n.x * Lx + n.y * Ly;
   });
 
-  ctx.beginPath(); // everything goes into ONE path, stroked once
+  ctx.beginPath(); // everything goes into one path, stroked once
 
   let g = 0; // group counter, used to seed variation
   let i = 0; //Math.floor(hash01(0, o.seed) * toSamples(20)); // random start so groups don't line up at s=0
@@ -160,7 +156,6 @@ export function hatchToContour(
   while (i < spine.length - 2) {
     // Each group covers a stretch of the spine
     const len = toSamples(80 + 80 * hash01(g, o.seed + 1)); // group length in samples
-    console.log("hatch group length: ", len);
     const i0 = i; // start of the group
     const i1 = Math.min(spine.length - 1, i + len); // end of the group
     const mid = (i0 + i1) >> 1; // middle sample of the group, used to decide which edge is dark
@@ -169,10 +164,15 @@ export function hatchToContour(
       // Decide the group's size from the darkness at its middle
       const reach = darkReach(nl[mid], side, threshold);
       const halfMid = width[mid] / 2;
-      if (reach < 0.12 || halfMid < 1.5 * o.unit) continue; // lit, or too thin: no group here
+      if (
+        reach < 0.12 * intensity ||
+        halfMid < /*(0.2 + 1.3 * intensity) **/ o.unit
+      )
+        continue; // edge lit or too thin
 
       // More lines where the dark band is wider (about one line per 2.2 units)
-      const lines = Math.round(6 * (2 - intensity));
+      const lines = Math.round(6 + 30 * (1 - intensity));
+      const trimScale = intensity;
 
       // Draw each line as a stroke along the spine, at a fixed position across the width
       for (let j = 0; j < lines; j++) {
@@ -183,21 +183,27 @@ export function hatchToContour(
         const a =
           i0 +
           Math.round(
-            j * len * 0.12 + hash01(g * 7 + j, o.seed + side) * len * 0.1,
+            (j * len * 0.12 + hash01(g * 7 + j, o.seed + side) * len * 0.1) *
+              trimScale,
           );
         const b =
           i1 -
           Math.round(
-            j * len * 0.12 + hash01(g * 11 + j, o.seed + side + 5) * len * 0.1,
+            (j * len * 0.12 +
+              hash01(g * 11 + j, o.seed + side + 5) * len * 0.1) *
+              trimScale,
           );
-        if (b - a < 2) continue;
+        if (b - a < 2) continue; // line too short to draw
 
         // Walk along the spine
         // Pen lifts wherever the surface is lit or too thin so strokes end naturally where light is
         let down = false;
         for (let k = a; k <= b; k++) {
           const hw = width[k] / 2;
-          if (hw < o.unit || darkness(v, nl[k]) < threshold) {
+          if (
+            hw < (0.2 + 0.8 * intensity) * o.unit ||
+            darkness(v, nl[k]) < threshold
+          ) {
             down = false;
             continue;
           }
@@ -218,8 +224,10 @@ export function hatchToContour(
       }
     }
 
-    // Gap before the next group (also varied)
-    i = i + 10; // i1 + toSamples(12 + 30 * hash01(g, o.seed + 2));
+    const gap = Math.round(
+      ((12 + 30 * hash01(g, o.seed + 2)) * intensity * o.unit) / step,
+    );
+    i = i1 + gap;
     g++;
   }
 

@@ -75,7 +75,6 @@ export function buildRibbon(
   bumps: WidthBump[] = [],
 ): Ribbon {
   const spine = c.pts;
-  const length = spine[spine.length - 1].s || 1;
 
   const width: number[] = [];
   const left: Pt[] = [];

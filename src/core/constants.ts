@@ -10,5 +10,5 @@ export const COS_E = Math.cos(ELEV);
 
 export function shadingThreshold(intensity: number): number {
   const normalized = Math.min(1, Math.max(0, intensity));
-  return THRESH * (0.25 + 0.75 * normalized);
+  return THRESH * normalized;
 }
