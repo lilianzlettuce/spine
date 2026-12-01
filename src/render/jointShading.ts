@@ -3,6 +3,7 @@
  * Outline: a closed polygon with radius r(θ) around a centre, so it can be a circle, a lumpy blob, or a spiky star depending on the joint's style.
  * Shading: treat it as a sphere; draw concentric arcs that only appear on the side facing away from the light (so the hatching wraps around the form).
  */
+import { COS_E, SIN_E, shadingThreshold } from "../core/constants.ts";
 import type { Pt } from "../core/types";
 import type { JointStyle } from "../core/jointArchetypes";
 import { noise1 } from "./noise";
@@ -73,12 +74,6 @@ export function traceKnob(ctx: CanvasRenderingContext2D, k: Knob) {
   ctx.closePath();
 }
 
-// Keep in sync with hatching.ts so ribbons and knobs agree on where the light is
-const ELEV = 0.55;
-const THRESH = 0.55;
-const SIN_E = Math.sin(ELEV);
-const COS_E = Math.cos(ELEV);
-
 /**
  * Darkness (0 lit … 1 dark) at distance rho (0 centre … 1 rim) and angle theta on a sphere.
  * Sphere normal = (rho·cosθ, rho·sinθ, √(1−rho²)); dot it with the 3D light (L·cosE, sinE).
@@ -99,11 +94,26 @@ function sphereDarkness(rho: number, theta: number, light: number): number {
 export function hatchKnob(
   ctx: CanvasRenderingContext2D,
   k: Knob,
-  o: { light: number; unit: number; px: number; seed: number },
+  o: {
+    light: number;
+    unit: number;
+    px: number;
+    seed: number;
+    intensity?: number;
+  },
 ) {
+  const intensity = Math.min(1, Math.max(0, o.intensity ?? 1));
+  const threshold = shadingThreshold(intensity);
   const n = k.radii.length;
   const meanR = k.radii.reduce((a, b) => a + b, 0) / n;
-  const rings = Math.min(8, Math.max(2, Math.floor(meanR / (2.2 * o.unit)))); // ≈ one ring per 2.2 units
+  const baseRings = Math.min(
+    8,
+    Math.max(2, Math.floor(meanR / (2.2 * o.unit))),
+  );
+  const rings = Math.min(
+    12,
+    Math.max(2, Math.round(baseRings * (2 - intensity))),
+  ); // ≈ one ring per 2.2 units, denser as the light dims
 
   ctx.beginPath(); // all rings in ONE path, stroked once
   for (let j = 0; j < rings; j++) {
@@ -112,7 +122,7 @@ export function hatchKnob(
     for (let step = 0; step <= n; step++) {
       const idx = step % n;
       const theta = (idx / n) * Math.PI * 2;
-      const thresh = THRESH + 0.1 * noise1(step * 0.35, o.seed + j * 17); // ragged arc ends
+      const thresh = threshold + 0.1 * noise1(step * 0.35, o.seed + j * 17); // ragged arc ends
       if (sphereDarkness(Math.min(rho, 1), theta, o.light) < thresh) {
         down = false; // lit here: lift the pen
         continue;

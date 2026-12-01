@@ -1,12 +1,12 @@
-import type { Scene, ShadeMode } from "../core/types";
+import type { Scene, ShadeMode, RenderMode } from "../core/types";
 import type { Pt } from "../core/types";
 import { curveLength } from "../core/sampling";
+import { PAPER, INK, VINE_COLOR } from "../core/constants.ts";
 import { inkEdge, tracePolygon } from "./ribbon";
 import { hatchAlongNormal, hatchToContour } from "./hatching";
 import { hatchKnob, traceKnob } from "./jointShading";
 import { getGeometry } from "./geometry";
 import { paperGrain } from "./paper";
-import type { RenderMode } from "../core/types";
 
 export interface RenderOpts {
   w: number;
@@ -17,6 +17,7 @@ export interface RenderOpts {
   view?: ViewTransform; // fixed view (draw mode). If omitted, fit the scene to the canvas
   style?: RenderMode;
   vineColor?: string;
+  shadingIntensity?: number;
 }
 
 export interface ViewTransform {
@@ -24,10 +25,6 @@ export interface ViewTransform {
   tx: number;
   ty: number;
 }
-
-const PAPER = "#f1ebdd";
-const INK = "#1b1a17";
-const VINE_COLOR = "#db5353";
 
 // Fit scene bbox into canvas
 export function fitTransform(
@@ -89,6 +86,7 @@ export function renderScene(
       unit,
       px,
       showJoints: o.showJoints,
+      shadingIntensity: o.shadingIntensity ?? 1,
       vineColor: o.vineColor ?? VINE_COLOR,
     });
   else if (o.style === "bone") {
@@ -99,6 +97,7 @@ export function renderScene(
       unit,
       px,
       showJoints: o.showJoints,
+      shadingIntensity: o.shadingIntensity ?? 1,
       vineColor: o.vineColor ?? VINE_COLOR,
       jointColor: o.vineColor,
     });
@@ -118,8 +117,7 @@ export function renderScene(
 }
 
 /**
- * Outline stroke for one edge. Drawn at DOUBLE weight because the fills drawn afterwards cover
- * the inner half: only the outer half survives, wherever the shape is not covered by another.
+ * Outline stroke for one edge. Drawn at double weight - fills drawn afterwards cover inner half
  */
 function inkOutline(
   ctx: CanvasRenderingContext2D,
@@ -182,6 +180,7 @@ function drawRibbonCord(
     unit: number;
     px: number;
     showJoints: boolean;
+    shadingIntensity: number;
     vineColor: string;
     jointColor?: string;
   },
@@ -216,7 +215,13 @@ function drawRibbonCord(
       // The ribbon body
       tracePolygon(ctx, ribbon);
       fillAndShade(ctx, o.vineColor, () => {
-        const shadeOpts = { light: o.light, unit: o.unit, px: o.px, seed };
+        const shadeOpts = {
+          light: o.light,
+          unit: o.unit,
+          px: o.px,
+          seed,
+          intensity: o.shadingIntensity,
+        };
         if (o.shadeMode === "hatchNormal")
           hatchAlongNormal(ctx, ribbon, shadeOpts);
         else if (o.shadeMode === "hatchContour")
@@ -248,6 +253,7 @@ function drawRibbonCord(
             unit: o.unit,
             px: o.px,
             seed: knob.seed,
+            intensity: o.shadingIntensity,
           }),
         );
       }

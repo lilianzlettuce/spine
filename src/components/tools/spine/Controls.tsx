@@ -11,6 +11,8 @@ export function Controls({ title = "Spine Growth Tool" }: { title?: string }) {
     archetype,
     seed,
     light,
+    vertebraSpacing,
+    vertebraScale,
     showJoints,
     scene,
     drawMode,
@@ -20,6 +22,8 @@ export function Controls({ title = "Spine Growth Tool" }: { title?: string }) {
     setSeed,
     regenerate,
     setLight,
+    setVertebraSpacing,
+    setVertebraScale,
     setShowJoints,
     setDrawMode,
     setRenderMode,
@@ -30,6 +34,8 @@ export function Controls({ title = "Spine Growth Tool" }: { title?: string }) {
       archetype: state.archetype,
       seed: state.seed,
       light: state.light,
+      vertebraSpacing: state.vertebraSpacing,
+      vertebraScale: state.vertebraScale,
       showJoints: state.showJoints,
       scene: state.scene,
       drawMode: state.drawMode,
@@ -39,6 +45,8 @@ export function Controls({ title = "Spine Growth Tool" }: { title?: string }) {
       setSeed: state.setSeed,
       regenerate: state.regenerate,
       setLight: state.setLight,
+      setVertebraSpacing: state.setVertebraSpacing,
+      setVertebraScale: state.setVertebraScale,
       setShowJoints: state.setShowJoints,
       setDrawMode: state.setDrawMode,
       setRenderMode: state.setRenderMode,
@@ -61,6 +69,32 @@ export function Controls({ title = "Spine Growth Tool" }: { title?: string }) {
               <option key={n}>{n}</option>
             ))}
           </select>
+        </label>
+
+        <label>
+          Vertebra spacing: {vertebraSpacing}
+          <input
+            className="w-24"
+            type="range"
+            min={4}
+            max={30}
+            step={1}
+            value={vertebraSpacing}
+            onChange={(e) => setVertebraSpacing(Number(e.target.value))}
+          />
+        </label>
+
+        <label>
+          Vertebra size: {vertebraScale.toFixed(2)}×
+          <input
+            className="w-24"
+            type="range"
+            min={0.5}
+            max={2}
+            step={0.05}
+            value={vertebraScale}
+            onChange={(e) => setVertebraScale(Number(e.target.value))}
+          />
         </label>
 
         <label>

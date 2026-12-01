@@ -1,4 +1,4 @@
-/* Joi */
+/* Joint Archetypes */
 
 import type { Rng } from "./rng";
 
@@ -35,7 +35,7 @@ export interface JointArchetype {
 export const JOINT_PRESETS: Record<string, JointArchetype> = {
   // mostly round, bony knuckles with an occasional flat or tucked joint
   simple: {
-    tuckChance: 0.15,
+    tuckChance: 0,
     flatChance: 0.25,
     size: [1.5, 2.1],
     offset: [0, 0.3],
@@ -54,7 +54,7 @@ export const JOINT_PRESETS: Record<string, JointArchetype> = {
     lobes: [0, 0],
     lobeAmp: [0, 0],
     lobeSharp: [1, 1],
-    swell: [0.3, 0.6],
+    swell: [0.8, 0.8],
     flare: [0.4, 0.8],
   },
   // lots of spiky, lobed knuckles

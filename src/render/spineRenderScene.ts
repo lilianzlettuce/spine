@@ -66,6 +66,8 @@ export function renderSpineScene(
   if (!firstCurve) return view;
   const unit = curveLength(firstCurve.pts) / 800;
   if (unit <= 0) return view;
+  const spacing = Math.max(1, options.vertebraSpacing ?? VERTEBRA_SPACING);
+  const scale = Math.max(0.1, options.vertebraScale ?? 1);
 
   // Draw all vertebrae in world coordinates using scene's view transform
   ctx.save();
@@ -87,20 +89,20 @@ export function renderSpineScene(
       if (referenceWidth <= 0) continue;
 
       // Center sequence and keep a half-spacing margin at both ends
-      const firstDistance = Math.min(VERTEBRA_SPACING / 2, length / 2);
+      const firstDistance = Math.min(spacing / 2, length / 2);
       const lastDistance = Math.max(
         firstDistance,
-        length - VERTEBRA_SPACING / 2,
+        length - spacing / 2,
       );
       for (
         let distance = firstDistance;
         distance <= lastDistance;
-        distance += VERTEBRA_SPACING
+        distance += spacing
       ) {
         const point = pointAtDistance(curve.pts, distance);
         const localWidth = ribbonWidthAt(curve, distance, seed, unit);
         // Follow ribbon's width profile - floor to keep end vertebrae visible
-        const height = Math.max(referenceWidth * 0.12, localWidth);
+        const height = Math.max(referenceWidth * 0.12, localWidth) * scale;
         const width = height * (image.naturalWidth / image.naturalHeight);
 
         // Rotate and center image's long axis onto curve tangent

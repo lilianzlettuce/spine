@@ -15,6 +15,9 @@ export interface RenderOpts {
   view?: ViewTransform; // fixed view (draw mode). If omitted, fit the scene to the canvas
   style?: RenderMode;
   vineColor?: string;
+  shadingIntensity?: number;
+  vertebraSpacing?: number;
+  vertebraScale?: number;
 }
 
 export interface ViewTransform {
@@ -83,6 +86,7 @@ export function renderScene(
       unit,
       px,
       showJoints: o.showJoints,
+      shadingIntensity: o.shadingIntensity ?? 1,
       vineColor: o.vineColor ?? VINE_COLOR,
     });
   else if (o.style === "bone") {
@@ -93,6 +97,7 @@ export function renderScene(
       unit,
       px,
       showJoints: o.showJoints,
+      shadingIntensity: o.shadingIntensity ?? 1,
       vineColor: o.vineColor ?? VINE_COLOR,
       jointColor: o.vineColor,
     });
@@ -121,6 +126,7 @@ function drawRibbonCord(
     unit: number;
     px: number;
     showJoints: boolean;
+    shadingIntensity: number;
     vineColor: string;
     jointColor?: string;
   },
@@ -155,6 +161,7 @@ function drawRibbonCord(
           unit: o.unit,
           px: o.px,
           seed,
+          intensity: o.shadingIntensity,
         });
       } else if (o.shadeMode === "hatchContour") {
         hatchToContour(ctx, ribbon, {
@@ -162,6 +169,7 @@ function drawRibbonCord(
           unit: o.unit,
           px: o.px,
           seed,
+          intensity: o.shadingIntensity,
         });
       }
       ctx.restore();

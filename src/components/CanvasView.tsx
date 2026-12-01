@@ -30,6 +30,9 @@ export function CanvasView({
     renderMode,
     vineColor,
     createStroke,
+    shadingIntensity,
+    vertebraSpacing,
+    vertebraScale,
   } = useStore(
     store,
     useShallow((state) => ({
@@ -40,6 +43,10 @@ export function CanvasView({
       renderMode: state.renderMode,
       vineColor: state.vineColor,
       createStroke: state.createStroke,
+      shadingIntensity:
+        "shadingIntensity" in state ? state.shadingIntensity : 1,
+      vertebraSpacing: "vertebraSpacing" in state ? state.vertebraSpacing : 10,
+      vertebraScale: "vertebraScale" in state ? state.vertebraScale : 1,
     })),
   );
 
@@ -60,6 +67,9 @@ export function CanvasView({
         view: drawMode === "draw" ? { k: 1, tx: 0, ty: 0 } : undefined,
         style: renderMode,
         vineColor,
+        shadingIntensity,
+        vertebraSpacing,
+        vertebraScale,
       },
       redraw,
     );
@@ -87,6 +97,9 @@ export function CanvasView({
     renderMode,
     vineColor,
     createStroke,
+    shadingIntensity,
+    vertebraSpacing,
+    vertebraScale,
     requestRedraw,
   ]);
 

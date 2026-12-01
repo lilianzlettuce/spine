@@ -3,15 +3,12 @@
  *
  * !!! Call hatching functions while ribbon polygon is set as clip region to keep edges in !!!
  */
+import { COS_E, SIN_E, shadingThreshold } from "../core/constants.ts";
 import { normalOf, tangentOf } from "../core/utils";
 import { hash01, noise1 } from "./noise";
 import { type Ribbon } from "./ribbon";
 
 const STEPS = 8; // how many samples we walk across half the ribbon
-const THRESH = 0.55; // darkness above this gets hatched
-const ELEV = 0.55; // light elevation above the page (rad). Higher = flatter, brighter
-const SIN_E = Math.sin(ELEV);
-const COS_E = Math.cos(ELEV);
 
 /**
  * Fake lighting for a tube seen from above.
@@ -34,15 +31,26 @@ function darkness(v: number, nl: number): number {
 export function hatchAlongNormal(
   ctx: CanvasRenderingContext2D,
   r: Ribbon,
-  o: { light: number; unit: number; px: number; seed: number },
+  o: {
+    light: number;
+    unit: number;
+    px: number;
+    seed: number;
+    intensity?: number;
+  },
 ) {
+  const intensity = Math.min(1, Math.max(0, o.intensity ?? 1));
+  const threshold = shadingThreshold(intensity);
   // Direction TOWARD the light angle on the page
   const Lx = Math.cos(o.light);
   const Ly = Math.sin(o.light);
 
   const { spine, width } = r;
   const step = spine.length > 1 ? spine[1].s - spine[0].s : 4;
-  const stride = Math.max(1, Math.round((6 * o.unit) / step)); // samples between hatches
+  const stride = Math.max(
+    1,
+    Math.round(((3 + 3 * intensity) * o.unit) / step),
+  ); // samples between hatches
 
   ctx.beginPath(); // all hatches go into ONE path, stroked once (much faster)
 
@@ -66,7 +74,7 @@ export function hatchAlongNormal(
       let reach = 0; // how far in from this edge (0-1 of the half-width) is dark
       for (let k = 1; k <= STEPS; k++) {
         const v = side * (1 - k / STEPS);
-        if (darkness(v, nl) < THRESH) break;
+        if (darkness(v, nl) < threshold) break;
         reach = k / STEPS;
       }
       if (reach === 0) continue; // this edge is lit: no hatching here
@@ -98,10 +106,10 @@ export function hatchAlongNormal(
  * @param nl   dot(normal, light direction) at this spot on the spine
  * @param side +1 for the +normal edge, -1 for the -normal edge
  */
-function darkReach(nl: number, side: number): number {
+function darkReach(nl: number, side: number, threshold: number): number {
   let reach = 0;
   for (let k = 1; k <= STEPS; k++) {
-    if (darkness(side * (1 - k / STEPS), nl) < THRESH) break;
+    if (darkness(side * (1 - k / STEPS), nl) < threshold) break;
     reach = k / STEPS;
   }
   return reach;
@@ -118,8 +126,16 @@ function darkReach(nl: number, side: number): number {
 export function hatchToContour(
   ctx: CanvasRenderingContext2D,
   r: Ribbon,
-  o: { light: number; unit: number; px: number; seed: number },
+  o: {
+    light: number;
+    unit: number;
+    px: number;
+    seed: number;
+    intensity?: number;
+  },
 ) {
+  const intensity = Math.min(1, Math.max(0, o.intensity ?? 1));
+  const threshold = shadingThreshold(intensity);
   const Lx = Math.cos(o.light);
   const Ly = Math.sin(o.light);
   const { spine, width } = r;
@@ -151,20 +167,17 @@ export function hatchToContour(
 
     for (const side of [1, -1]) {
       // Decide the group's size from the darkness at its middle
-      const reach = darkReach(nl[mid], side);
+      const reach = darkReach(nl[mid], side, threshold);
       const halfMid = width[mid] / 2;
       if (reach < 0.12 || halfMid < 1.5 * o.unit) continue; // lit, or too thin: no group here
 
       // More lines where the dark band is wider (about one line per 2.2 units)
-      const lines = 6; /* Math.min(
-        MAX_LINES,
-        1 + Math.floor((reach * halfMid) / (2.2 * o.unit)),
-      );*/
+      const lines = Math.round(6 * (2 - intensity));
 
       // Draw each line as a stroke along the spine, at a fixed position across the width
       for (let j = 0; j < lines; j++) {
         // Position across the ribbon: j=0 hugs the edge, higher j sits further inward
-        const v = side * (1 - (reach * (j + 2)) / lines);
+        const v = side * (1 - (reach * (j + 1)) / lines);
 
         // Inner lines start later and end earlier, plus random trimming
         const a =
@@ -184,7 +197,7 @@ export function hatchToContour(
         let down = false;
         for (let k = a; k <= b; k++) {
           const hw = width[k] / 2;
-          if (hw < o.unit || darkness(v, nl[k]) < THRESH) {
+          if (hw < o.unit || darkness(v, nl[k]) < threshold) {
             down = false;
             continue;
           }
