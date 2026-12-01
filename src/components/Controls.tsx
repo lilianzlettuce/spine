@@ -1,9 +1,18 @@
 import { ARCHETYPE_NAMES, type ArchetypeName } from "../core/archetypes";
-import { useStore } from "../state/store";
+import { getToolStore, type ToolId } from "../state/store";
 //import { exportPng } from "./exportPng";
 import type { RenderMode, DrawMode } from "../core/types";
+import { useStore } from "zustand";
+import { useShallow } from "zustand/react/shallow";
 
-export function Controls({ title = "Spine Growth Tool" }: { title?: string }) {
+export function Controls({
+  title = "Spine Growth Tool",
+  toolId,
+}: {
+  title?: string;
+  toolId: ToolId;
+}) {
+  const store = getToolStore(toolId);
   const {
     archetype,
     seed,
@@ -13,8 +22,6 @@ export function Controls({ title = "Spine Growth Tool" }: { title?: string }) {
     drawMode,
     renderMode,
     vineColor,
-  } = useStore();
-  const {
     setArchetype,
     setSeed,
     regenerate,
@@ -23,7 +30,27 @@ export function Controls({ title = "Spine Growth Tool" }: { title?: string }) {
     setDrawMode,
     setRenderMode,
     setVineColor,
-  } = useStore.getState();
+  } = useStore(
+    store,
+    useShallow((state) => ({
+      archetype: state.archetype,
+      seed: state.seed,
+      light: state.light,
+      showJoints: state.showJoints,
+      scene: state.scene,
+      drawMode: state.drawMode,
+      renderMode: state.renderMode,
+      vineColor: state.vineColor,
+      setArchetype: state.setArchetype,
+      setSeed: state.setSeed,
+      regenerate: state.regenerate,
+      setLight: state.setLight,
+      setShowJoints: state.setShowJoints,
+      setDrawMode: state.setDrawMode,
+      setRenderMode: state.setRenderMode,
+      setVineColor: state.setVineColor,
+    })),
+  );
 
   return (
     <aside className="w-full sm:w-64 p-4 flex flex-col gap-3 border-r border-gray-200 bg-gray-50">

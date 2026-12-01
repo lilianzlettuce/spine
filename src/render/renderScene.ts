@@ -1,4 +1,4 @@
-import type { Scene } from "../core/types";
+import type { Scene, ShadeMode } from "../core/types";
 import { curveLength } from "../core/sampling";
 import { buildRibbon, inkEdge, tracePolygon } from "./ribbon";
 import { hatchAlongNormal, hatchToContour } from "./hatching";
@@ -82,6 +82,7 @@ export function renderScene(
   else if (o.style === "vine")
     drawRibbonCord(ctx, scene, {
       light: o.light,
+      shadeMode: "hatchNormal",
       unit,
       px,
       showJoints: o.showJoints,
@@ -91,6 +92,7 @@ export function renderScene(
     // Both for now
     drawRibbonCord(ctx, scene, {
       light: o.light,
+      shadeMode: "hatchContour",
       unit,
       px,
       showJoints: o.showJoints,
@@ -118,6 +120,7 @@ function drawRibbonCord(
   scene: Scene,
   o: {
     light: number;
+    shadeMode: ShadeMode;
     unit: number;
     px: number;
     showJoints: boolean;
@@ -147,12 +150,21 @@ function drawRibbonCord(
       ctx.clip();
       ctx.strokeStyle = INK;
       ctx.globalAlpha = 0.85;
-      hatchAlongNormal(ctx, ribbon, {
-        light: o.light,
-        unit: o.unit,
-        px: o.px,
-        seed,
-      });
+      if (o.shadeMode === "hatchNormal") {
+        hatchAlongNormal(ctx, ribbon, {
+          light: o.light,
+          unit: o.unit,
+          px: o.px,
+          seed,
+        });
+      } else if (o.shadeMode === "hatchContour") {
+        hatchToContour(ctx, ribbon, {
+          light: o.light,
+          unit: o.unit,
+          px: o.px,
+          seed,
+        });
+      }
       ctx.restore();
 
       // Inked edges (two passes with different wobble)

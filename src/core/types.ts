@@ -1,6 +1,7 @@
 // Render settings
 export type RenderMode = "line" | "vine" | "bone";
 export type DrawMode = "auto" | "draw";
+export type ShadeMode = "hatchNormal" | "hatchContour" | "flat" | "none";
 
 // Point
 export interface Pt {

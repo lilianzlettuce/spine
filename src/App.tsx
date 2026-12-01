@@ -11,8 +11,8 @@ import { CanvasView as FleshCanvasView } from "./components/tools/flesh/CanvasVi
 import { Controls as FleshControls } from "./components/tools/flesh/Controls.tsx";
 import { CanvasView as InkCanvasView } from "./components/tools/ink/CanvasView.tsx";
 import { Controls as InkControls } from "./components/tools/ink/Controls.tsx";
-import { CanvasView as SegmentedCanvasView } from "./components/tools/segmented/CanvasView.tsx";
-import { Controls as SegmentedControls } from "./components/tools/segmented/Controls.tsx";
+import { CanvasView as SpineCanvasView } from "./components/tools/spine/CanvasView.tsx";
+import { Controls as SpineControls } from "./components/tools/spine/Controls.tsx";
 
 function ToolPage({
   controls: Controls,
@@ -46,10 +46,10 @@ const tools = [
   },
   { path: "ink", label: "Ink", controls: InkControls, canvas: InkCanvasView },
   {
-    path: "segmented",
-    label: "Segmented",
-    controls: SegmentedControls,
-    canvas: SegmentedCanvasView,
+    path: "spine",
+    label: "Spine",
+    controls: SpineControls,
+    canvas: SpineCanvasView,
   },
 ];
 
@@ -58,7 +58,7 @@ function AppLayout() {
     <div className="flex min-h-full flex-col sm:flex-row">
       <nav
         aria-label="Drawing tools"
-        className="flex flex-row items-center gap-1 border-b border-zinc-200 bg-black p-0 sm:w-32 sm:flex-col sm:border-b-0 sm:border-r"
+        className="p-0 pt-2 sm:w-40 flex flex-row items-center sm:flex-col gap-1 border-b border-zinc-200 bg-black sm:border-b-0 sm:border-r"
       >
         {tools.map(({ path, label }) => (
           <NavLink

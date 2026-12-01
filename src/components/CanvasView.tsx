@@ -1,10 +1,13 @@
 import { useEffect, useRef } from "react";
-import { useStore } from "../state/store";
+import { getToolStore, type ToolId } from "../state/store";
 import { renderScene } from "../render/renderScene";
 import { useCanvas } from "../hooks/useCanvas";
 import type { Pt } from "../core/types";
+import { useStore } from "zustand";
+import { useShallow } from "zustand/react/shallow";
 
-export function CanvasView() {
+export function CanvasView({ toolId }: { toolId: ToolId }) {
+  const store = getToolStore(toolId);
   const {
     scene,
     light,
@@ -13,7 +16,18 @@ export function CanvasView() {
     renderMode,
     vineColor,
     createStroke,
-  } = useStore();
+  } = useStore(
+    store,
+    useShallow((state) => ({
+      scene: state.scene,
+      light: state.light,
+      showJoints: state.showJoints,
+      drawMode: state.drawMode,
+      renderMode: state.renderMode,
+      vineColor: state.vineColor,
+      createStroke: state.createStroke,
+    })),
+  );
 
   // User drawing vars
   const isMouseDown = useRef(false);
