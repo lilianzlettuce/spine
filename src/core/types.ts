@@ -1,3 +1,5 @@
+import type { JointStyle } from "./jointArchetypes";
+
 // Render settings
 export type RenderMode = "line" | "vine" | "bone";
 export type DrawMode = "auto" | "draw";
@@ -15,6 +17,14 @@ export interface Sample extends Pt {
   s: number; // arc length (distance travelled along curve from start)
 }
 
+/** A junction between a parent curve and the child that grows from it. Extends Pt so j.x / j.y still work. */
+export interface Joint extends Pt {
+  parentId: string;
+  childId: string;
+  parentS: number; // arc length along the parent where the child attaches
+  style: JointStyle;
+}
+
 // A curve
 export interface Curve {
   id: string;
@@ -27,7 +37,12 @@ export interface Curve {
 // A group of curves (1 parent + however many children)
 export interface Spine {
   curves: Curve[];
-  joints: Pt[]; // attachment points (future: joint components)
+  joints: Joint[]; // attachment points (future: joint components)
+}
+
+export interface SpineLike {
+  curves: Curve[];
+  joints: Joint[];
 }
 
 // Plain serializable data

@@ -1,8 +1,9 @@
-import type { Curve, Pt, Sample } from "./types";
+import type { Joint, Curve, Sample } from "./types";
 import { mulberry32 } from "./rng";
 import { addKappa, curveFromCurvature, hookTail, sineBends } from "./curves";
 import { curveLength, pointAtDistance, turnSign } from "./sampling";
 import { ARCHETYPES, type Archetype, type ArchetypeName } from "./archetypes";
+import { JOINT_PRESETS, makeJointStyle } from "./jointArchetypes";
 
 /** Pure: (archetype, seed) -> Scene data */
 export function generate(
@@ -12,8 +13,12 @@ export function generate(
 ) {
   const A: Archetype = ARCHETYPES[name];
   const rng = mulberry32(seed);
+  // Separate stream for joint looks: the branch layout stays identical to before
+  const jointRng = mulberry32((seed ^ 0x9e3779b9) >>> 0);
+  const jointArchetype = JOINT_PRESETS[name] ?? JOINT_PRESETS.simple;
+
   const curves: Curve[] = [];
-  const joints: Pt[] = [];
+  const joints: Joint[] = [];
   let counter = 0;
   const newId = () => `c${counter++}`;
 
@@ -36,7 +41,7 @@ export function generate(
       th: rng.range(-0.3, 0.3),
     });
   }
-  const main = {
+  const main: Curve = {
     id: newId(),
     parentId: null,
     level: 0,
@@ -96,7 +101,14 @@ export function generate(
         pts: curveFromCurvature(k, len, { x: p.x, y: p.y, th: th0 }, 3),
       };
       curves.push(child);
-      joints.push({ x: p.x, y: p.y });
+      joints.push({
+        x: p.x,
+        y: p.y,
+        parentId: parent.id,
+        childId: child.id,
+        parentS: d,
+        style: makeJointStyle(jointRng, jointArchetype),
+      });
       if (level < 2) grow(child, level + 1);
     }
   }
