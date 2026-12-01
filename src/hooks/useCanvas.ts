@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useRef } from "react";
 
-type DrawFn = (ctx: CanvasRenderingContext2D, w: number, h: number) => void;
+type DrawFn = (
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  requestRedraw: () => void,
+) => void;
 
 /**
  * Render-on-demand canvas hook: handles DPR + resize, coalesces redraws into one rAF (requestAnimationFrame)
@@ -11,6 +16,7 @@ export function useCanvas(draw: DrawFn) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const drawRef = useRef(draw);
   drawRef.current = draw; // always call the latest draw fn
+  const requestRedrawRef = useRef<() => void>(() => {});
   const raf = useRef(0);
 
   const requestRedraw = useCallback(() => {
@@ -31,9 +37,13 @@ export function useCanvas(draw: DrawFn) {
       }
       const ctx = canvas.getContext("2d")!;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      drawRef.current(ctx, width, height);
+      drawRef.current(ctx, width, height, requestRedrawRef.current);
     });
   }, []);
+
+  useEffect(() => {
+    requestRedrawRef.current = requestRedraw;
+  }, [requestRedraw]);
 
   useEffect(() => {
     const canvas = canvasRef.current!;

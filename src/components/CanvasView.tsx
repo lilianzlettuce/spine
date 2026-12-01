@@ -1,12 +1,26 @@
 import { useEffect, useRef } from "react";
 import { getToolStore, type ToolId } from "../state/store";
 import { renderScene } from "../render/renderScene";
+import type { ViewTransform, RenderOpts } from "../render/renderScene";
 import { useCanvas } from "../hooks/useCanvas";
-import type { Pt } from "../core/types";
+import type { Pt, Scene } from "../core/types";
 import { useStore } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 
-export function CanvasView({ toolId }: { toolId: ToolId }) {
+type SceneRenderer = (
+  ctx: CanvasRenderingContext2D,
+  scene: Scene,
+  options: RenderOpts,
+  requestRedraw: () => void,
+) => ViewTransform;
+
+export function CanvasView({
+  toolId,
+  renderer = renderScene,
+}: {
+  toolId: ToolId;
+  renderer?: SceneRenderer;
+}) {
   const store = getToolStore(toolId);
   const {
     scene,
@@ -33,17 +47,22 @@ export function CanvasView({ toolId }: { toolId: ToolId }) {
   const isMouseDown = useRef(false);
   const currentCurve = useRef<Pt[]>([]);
 
-  const { canvasRef, requestRedraw } = useCanvas((ctx, w, h) => {
+  const { canvasRef, requestRedraw } = useCanvas((ctx, w, h, redraw) => {
     console.log(renderMode);
-    renderScene(ctx, scene, {
-      w,
-      h,
-      light,
-      showJoints,
-      view: drawMode === "draw" ? { k: 1, tx: 0, ty: 0 } : undefined,
-      style: renderMode,
-      vineColor,
-    });
+    renderer(
+      ctx,
+      scene,
+      {
+        w,
+        h,
+        light,
+        showJoints,
+        view: drawMode === "draw" ? { k: 1, tx: 0, ty: 0 } : undefined,
+        style: renderMode,
+        vineColor,
+      },
+      redraw,
+    );
 
     // live preview of the stroke while the pointer is down
     if (isMouseDown.current && currentCurve.current.length > 1) {
@@ -60,7 +79,16 @@ export function CanvasView({ toolId }: { toolId: ToolId }) {
 
   useEffect(() => {
     requestRedraw();
-  }, [scene, light, showJoints, drawMode, renderMode, vineColor, createStroke]);
+  }, [
+    scene,
+    light,
+    showJoints,
+    drawMode,
+    renderMode,
+    vineColor,
+    createStroke,
+    requestRedraw,
+  ]);
 
   // Calculate mouse position in canvas
   const pos = (e: React.PointerEvent) => {

@@ -4,6 +4,7 @@ import { buildRibbon, inkEdge, tracePolygon } from "./ribbon";
 import { hatchAlongNormal, hatchToContour } from "./hatching";
 import { paperGrain } from "./paper";
 import type { RenderMode } from "../core/types";
+import { VINE_COLOR, INK, PAPER } from "../core/constants.ts";
 
 export interface RenderOpts {
   w: number;
@@ -21,10 +22,6 @@ export interface ViewTransform {
   tx: number;
   ty: number;
 }
-
-const PAPER = "#f1ebdd";
-const INK = "#1b1a17";
-const VINE_COLOR = "#db5353";
 
 // Fit scene bbox into canvas
 export function fitTransform(
@@ -129,10 +126,11 @@ function drawRibbonCord(
   },
 ) {
   for (let spine of scene.spines) {
-    // Painter's algorithm: draw twigs, then branches, then the main curve last
+    // Painter's algorithm: draw smallest children branches then main curve last
     // Fill each ribbon with paper colour to hide layers behind it
     const order = [...spine.curves].sort((a, b) => b.level - a.level);
 
+    // Draw each curve in order
     for (const c of order) {
       if (c.pts.length < 3) continue;
       const seed = (scene.seed * 131 + spine.curves.indexOf(c) * 17) | 0; // unique per curve, stable
@@ -143,6 +141,7 @@ function drawRibbonCord(
       // Fill with paper color
       tracePolygon(ctx, ribbon);
       ctx.fillStyle = o.vineColor;
+      ctx.globalAlpha = 1;
       ctx.fill();
 
       // Hatching, clipped to the outline (path from tracePolygon is still current)
@@ -167,36 +166,44 @@ function drawRibbonCord(
       }
       ctx.restore();
 
-      // Inked edges (two passes with different wobble)
+      // Draw stroke outlines - inked edges (multiple passes with different wobble, weight, opacity, etc.)
       ctx.strokeStyle = INK;
       for (const edge of [ribbon.left, ribbon.right]) {
+        // Main stroke
+        ctx.globalAlpha = 1;
         inkEdge(ctx, edge, {
           seed,
           px: o.px,
           wobble: 0.6 * o.unit,
           weight: 1.8,
         });
-        ctx.globalAlpha = 0.45;
-        inkEdge(ctx, edge, {
-          seed: seed + 500,
-          px: o.px,
-          wobble: 1.4 * o.unit,
-          weight: 1.0,
-        });
-        ctx.globalAlpha = 1;
+
+        // Secondary sketchy stroke(s)
+        const numPasses = 2;
+        ctx.globalAlpha = 0.5;
+        for (let i = 0; i < numPasses; i++) {
+          inkEdge(ctx, edge, {
+            seed: seed + 500 * (i + 1),
+            px: o.px,
+            wobble: 1.4 * o.unit,
+            weight: 1.0,
+          });
+        }
       }
+
       // Close the open root end of the main curve (branch roots are hidden by their parent)
-      if (c.level === 0)
+      if (c.level === 0) {
+        ctx.globalAlpha = 1;
         inkEdge(ctx, [ribbon.right[0], ribbon.left[0]], {
           seed,
           px: o.px,
           wobble: 0,
           weight: 1.8,
         });
+      }
     }
 
-    // TODO: joints
-    // Placeholder joints: filled circles
+    // Show joints as filled circles
     if (o.showJoints) {
       ctx.strokeStyle = INK;
       ctx.lineWidth = 2; // 4 * o.px;
@@ -238,8 +245,7 @@ function drawLines(
       ctx.stroke();
     }
 
-    // TODO: joints
-    // Placeholder joints: paper-filled knobs
+    // Show joints as dots
     if (o.showJoints) {
       ctx.fillStyle = PAPER;
       ctx.strokeStyle = INK;

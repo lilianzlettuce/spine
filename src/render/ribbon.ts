@@ -3,23 +3,30 @@
  * A spine (list of Samples) becomes a tapered closed shape by pushing points left and right of the spine along its normal.
  */
 
+import { normalOf } from "../core/utils";
 import type { Curve, Pt, Sample } from "../core/types";
 import { noise1 } from "./noise";
 
-// Unit vector pointing along the curve (heading th)
-export const tangentOf = (p: { th: number }): Pt => ({
-  x: Math.cos(p.th),
-  y: Math.sin(p.th),
-});
-
-// Unit vector perpendicular to the curve (the tangent rotated 90deg)
-export const normalOf = (p: { th: number }): Pt => ({
-  x: -Math.sin(p.th),
-  y: Math.cos(p.th),
-});
-
 // Full width of the ribbon at its base, by level: main, branch, twig
 const BASE_WIDTH = [22, 11, 5];
+
+export function ribbonWidthAt(
+  c: Curve,
+  distance: number,
+  seed: number,
+  unit: number,
+): number {
+  const length = c.pts[c.pts.length - 1].s || 1;
+  const base = (BASE_WIDTH[c.level] ?? 3) * unit;
+  const midpoint = length / 2;
+  const u =
+    c.level === 0
+      ? Math.abs(distance - midpoint) / midpoint
+      : distance / length;
+  const taper = Math.pow(1 - u, 0.8);
+  const swell = 1 + 0.18 * noise1(distance / (40 * unit), seed);
+  return Math.max(0, base * taper * swell);
+}
 
 export interface Ribbon {
   spine: Sample[];
@@ -36,23 +43,13 @@ export function buildRibbon(c: Curve, seed: number, unit: number): Ribbon {
   const spine = c.pts;
   const length = spine[spine.length - 1].s || 1;
   console.log(length);
-  const base = (BASE_WIDTH[c.level] ?? 3) * unit;
 
   const width: number[] = [];
   const left: Pt[] = [];
   const right: Pt[] = [];
 
   for (const p of spine) {
-    const midpoint = length / 2;
-    const u =
-      c.level === 0
-        ? Math.abs(p.s - midpoint) / midpoint // main curve base width - 0 at both ends, 1 in the middle
-        : p.s / length; // base width - 0 at the root → 1 at the tip
-
-    // Width profile = base x taper x swell
-    const taper = Math.pow(1 - u, 0.8); // thins to a point at the tip
-    const swell = 1 + 0.18 * noise1(p.s / (40 * unit), seed); // slow organic thick/thin
-    const w = Math.max(0, base * taper * swell);
+    const w = ribbonWidthAt(c, p.s, seed, unit);
 
     // Fast, small edge tremble (independent per side)
     const fade = Math.min(1, w / (3 * unit));

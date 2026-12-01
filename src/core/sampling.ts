@@ -22,10 +22,11 @@ export function pointAtDistance(pts: Sample[], d: number): Sample {
   const a = pts[lo],
     b = pts[hi];
   const u = (d - a.s) / (b.s - a.s);
+  const headingDelta = Math.atan2(Math.sin(b.th - a.th), Math.cos(b.th - a.th));
   return {
     x: a.x + (b.x - a.x) * u,
     y: a.y + (b.y - a.y) * u,
-    th: a.th + (b.th - a.th) * u,
+    th: a.th + headingDelta * u,
     s: d,
   };
 }
@@ -36,5 +37,3 @@ export function turnSign(pts: Sample[], d: number, span = 20): number {
     pointAtDistance(pts, d + span).th - pointAtDistance(pts, d - span).th;
   return Math.abs(dth) < 1e-3 ? 0 : Math.sign(dth);
 }
-
-// TODO: normalAt(pts, d), resampleByDistance(pts, spacing)  -> needed for ribbons/hatching

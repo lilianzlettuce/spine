@@ -3,8 +3,9 @@
  *
  * !!! Call hatching functions while ribbon polygon is set as clip region to keep edges in !!!
  */
+import { normalOf, tangentOf } from "../core/utils";
 import { hash01, noise1 } from "./noise";
-import { normalOf, tangentOf, type Ribbon } from "./ribbon";
+import { type Ribbon } from "./ribbon";
 
 const STEPS = 8; // how many samples we walk across half the ribbon
 const THRESH = 0.55; // darkness above this gets hatched
@@ -105,8 +106,6 @@ function darkReach(nl: number, side: number): number {
   }
   return reach;
 }
-
-const MAX_LINES = 20;
 
 /**
  * Contour hatching - groups of longer parallel strokes that run ALONG the ribbon
