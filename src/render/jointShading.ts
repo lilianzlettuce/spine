@@ -1,25 +1,115 @@
 /**
- * Knob = the rounded (or lobed, or spiky) body at a junction.
- * Outline: a closed polygon with radius r(θ) around a centre, so it can be a circle, a lumpy blob, or a spiky star depending on the joint's style.
- * Shading: treat it as a sphere; draw concentric arcs that only appear on the side facing away from the light (so the hatching wraps around the form).
+ * Knob = the rounded body at a junction.
+ * Outline: a closed polygon with radius r(θ) around a centre. It is a round blob, optionally with
+ * one or two spikes (see makeSpikes): never a symmetrical star.
+ * Shading: treat it as a sphere. Two hatching styles:
+ *   hatchKnobCircular  - concentric arcs that only appear on the side facing away from the light
+ *   hatchKnobtoContour - parallel curved lines that run along the branch direction and bow around
+ *                        the form (the knob equivalent of hatchToContour on the ribbons)
  */
 import { COS_E, SIN_E, shadingThreshold } from "../core/constants.ts";
 import type { Pt } from "../core/types";
 import type { JointStyle } from "../core/jointArchetypes";
-import { noise1 } from "./noise";
+import { hash01, noise1 } from "./noise";
 
 export interface Knob {
   center: Pt;
   radii: number[]; // rim radius at each of N evenly spaced angles
   outline: Pt[]; // the same rim as points
+  heading: number; // direction (radians) the child branch leaves in; the contour hatching follows it
   seed: number;
 }
 
-const KNOB_POINTS = 64;
+// Number of points around the rim of a knob. More points = smoother outline (and sharper spike
+// tips), slower to draw
+const KNOB_POINTS = 96;
+
+// ---------------------------------------------------------------------------------------------
+// Spikes
+// ---------------------------------------------------------------------------------------------
+
+const SPIKE_GAIN = 2.2; // spike height (in knob radii) per unit of style.lobeAmp
+const SPIKE_FLANK = 2.2; // flank steepness of a sharp spike (>1 so it flares smoothly into the circle)
+const SPIKE_AWAY_SPREAD = 1.0; // main spike sits within +-half of this (rad) of the side opposite the child
+const SPIKE_ANYWHERE_CHANCE = 0.15; // how often the main spike ignores "opposite the child"
+const SPIKE_CHILD_CLEARANCE = 0.7; // spikes stay at least this far (rad) from the child's direction
+
+interface Spike {
+  angle: number; // direction of the tip (rad)
+  height: number; // tip height above the round rim, in knob radii
+  halfWidth: number; // angular half-width of the base (rad)
+  sharp: number; // 0 = soft round bump, 1 = sharp spike
+}
+
+const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a)); // into (-PI, PI]
+const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
+
+/**
+ * Decide the spikes of one knob: none, 1 or 2 (never more).
+ * style.lobes is only used as "how many spikes were asked for": 0 = none, 1 = one,
+ * 2 or more = one or two (decided by the seed).
+ * The main spike usually points away from the child branch; a second one sits to the side of it.
+ * Neither points back into the child.
+ */
+function makeSpikes(
+  childHeading: number,
+  style: JointStyle,
+  seed: number,
+): Spike[] {
+  if (style.lobes <= 0 || style.lobeAmp <= 0) return [];
+
+  const sharp = clamp01((style.lobeSharp - 1) / 6); // lobeSharp 1 (round) .. 7 (sharp)
+  const base = {
+    height: style.lobeAmp * SPIKE_GAIN,
+    halfWidth: 1.2 - 0.8 * sharp, // sharp spikes are narrow
+    sharp,
+  };
+  const farFromChild = (a: number) =>
+    Math.abs(wrapAngle(a - childHeading)) >= SPIKE_CHILD_CLEARANCE;
+
+  // Main spike: usually opposite the child, sometimes anywhere
+  let angle =
+    hash01(2, seed) < SPIKE_ANYWHERE_CHANCE
+      ? hash01(3, seed) * Math.PI * 2
+      : childHeading + Math.PI + (hash01(4, seed) - 0.5) * SPIKE_AWAY_SPREAD;
+  if (!farFromChild(angle)) angle += Math.PI;
+  const spikes: Spike[] = [{ ...base, angle }];
+
+  // Optional second, smaller spike beside the first
+  const wantTwo = style.lobes >= 2 && hash01(1, seed) >= 0.45;
+  if (wantTwo) {
+    const side = hash01(5, seed) < 0.5 ? 1 : -1;
+    const gap = 1.1 + 0.8 * hash01(6, seed);
+    let second = angle + side * gap;
+    if (!farFromChild(second)) second = angle - side * gap;
+    if (farFromChild(second)) {
+      spikes.push({
+        ...base,
+        angle: second,
+        height: base.height * (0.5 + 0.3 * hash01(7, seed)),
+      });
+    }
+  }
+  return spikes;
+}
+
+/**
+ * Height profile of one spike, 1 at the tip and 0 at and beyond the edge of its base.
+ * Zero slope at the base edge, so the spike joins the round knob smoothly.
+ *   sharp = 0: a smooth dome (cosine)
+ *   sharp = 1: a pointed tip (a corner at the top) with flared, concave flanks, like a horn
+ */
+function spikeProfile(delta: number, halfWidth: number, sharp: number): number {
+  const d = Math.abs(delta) / halfWidth; // 0 at the tip, 1 at the edge of the base
+  if (d >= 1) return 0;
+  const dome = 0.5 + 0.5 * Math.cos(Math.PI * d);
+  const horn = Math.pow(1 - d, SPIKE_FLANK);
+  return dome + (horn - dome) * sharp;
+}
 
 /**
  * @param pos          where the child attaches on the parent
- * @param childHeading heading of the child at its root (rim bumps are aligned to it)
+ * @param childHeading heading of the child at its root (the spikes are placed relative to it)
  * @param radius       base radius (world units)
  */
 export function buildKnob(
@@ -34,35 +124,40 @@ export function buildKnob(
     x: pos.x + Math.cos(childHeading) * style.offset * radius,
     y: pos.y + Math.sin(childHeading) * style.offset * radius,
   };
-  const phase = childHeading + noise1(seed * 0.13, seed) * 0.5; // bump #0 points roughly along the child
+
+  // Snap each spike to the rim sample grid so its tip lands exactly on a vertex (not between two)
+  const step = (Math.PI * 2) / KNOB_POINTS;
+  const spikes = makeSpikes(childHeading, style, seed);
+  for (const sp of spikes) sp.angle = Math.round(sp.angle / step) * step;
 
   const radii: number[] = [];
   const outline: Pt[] = [];
   for (let k = 0; k < KNOB_POINTS; k++) {
-    const theta = (k / KNOB_POINTS) * Math.PI * 2;
+    const theta = k * step;
 
-    // Lobes: (0.5 + 0.5cos)^sharp has `lobes` peaks; a larger exponent makes them narrower (spikier)
-    const bump =
-      style.lobes > 0
-        ? Math.pow(
-            0.5 + 0.5 * Math.cos(style.lobes * (theta - phase)),
-            style.lobeSharp,
-          )
-        : 0;
+    // Extra radius from the spikes (where two overlap, the taller one wins)
+    let spike = 0;
+    for (const sp of spikes) {
+      spike = Math.max(
+        spike,
+        sp.height *
+          spikeProfile(wrapAngle(theta - sp.angle), sp.halfWidth, sp.sharp),
+      );
+    }
 
     // Hand wobble. Sampled on the unit circle (via cos/sin) so it joins up seamlessly at θ = 0 / 2π
     const wobble =
       0.5 * noise1(3 * Math.cos(theta) + 10, seed) +
       0.5 * noise1(3 * Math.sin(theta) + 50, seed + 1);
 
-    const r = radius * (1 + style.lobeAmp * bump) * (1 + 0.05 * wobble);
+    const r = radius * (1 + spike) * (1 + 0.05 * wobble);
     radii.push(r);
     outline.push({
       x: center.x + Math.cos(theta) * r,
       y: center.y + Math.sin(theta) * r,
     });
   }
-  return { center, radii, outline, seed };
+  return { center, radii, outline, heading: childHeading, seed };
 }
 
 /** Set the knob rim as the current path (for fill / clip). */
@@ -90,7 +185,7 @@ function sphereDarkness(rho: number, theta: number, light: number): number {
  * Ring j is the rim scaled by rho_j
  * Each ring is drawn only where the sphere is dark there
  */
-export function hatchKnob(
+export function hatchKnobCircular(
   ctx: CanvasRenderingContext2D,
   k: Knob,
   o: {
@@ -139,6 +234,150 @@ export function hatchKnob(
       }
     }
   }
+  ctx.lineWidth = 0.8 * o.px;
+  ctx.lineCap = "round";
+  ctx.stroke();
+}
+
+// ---------------------------------------------------------------------------------------------
+// Contour hatching
+// ---------------------------------------------------------------------------------------------
+
+const CONTOUR_TILT = 0.5; // how far (rad) the lines' "pole" tips toward the viewer: bigger = more bowed lines
+const CONTOUR_SAMPLES = 40; // points along each line
+
+/** Rim radius of the knob in direction theta, interpolated between the stored samples */
+function rimRadiusAt(k: Knob, theta: number): number {
+  const n = k.radii.length;
+  const f = ((((theta / (Math.PI * 2)) % 1) + 1) % 1) * n;
+  const i0 = Math.floor(f) % n;
+  const u = f - Math.floor(f);
+  return k.radii[i0] * (1 - u) + k.radii[(i0 + 1) % n] * u;
+}
+
+/**
+ * Contour hatching on a knob: the knob equivalent of hatchToContour on the ribbons.
+ *
+ * Think of the knob as a ball whose "latitude lines" run ALONG the branch (so they carry on from
+ * the contour lines of the ribbons next to it). Seen from slightly above, each latitude line is
+ * a curved arc, and the arcs are stacked across the branch's width. Each arc is only drawn where
+ * the ball is dark, so the pen lifts where the light hits and strokes end naturally.
+ *
+ * Intensity works as it does for the ribbons: it sets how much of the ball counts as dark
+ * (shadingThreshold), how many lines are used (few at full intensity, many as the light dims),
+ * and how much the line ends are trimmed (ragged and fanned at full intensity, complete at 0).
+ *
+ * Call with the knob rim set as the clip region.
+ */
+export function hatchKnobtoContour(
+  ctx: CanvasRenderingContext2D,
+  k: Knob,
+  o: {
+    light: number;
+    unit: number;
+    px: number;
+    seed: number;
+    intensity?: number;
+  },
+) {
+  const intensity = Math.min(1, Math.max(0, o.intensity ?? 1));
+  const threshold = shadingThreshold(intensity);
+  const n = k.radii.length;
+  const meanR = k.radii.reduce((a, b) => a + b, 0) / n;
+
+  // Number of lines across the knob: few when fully lit, many as the light dims
+  const baseLines = Math.min(
+    6,
+    Math.max(3, Math.floor((2 * meanR) / (4 * o.unit))),
+  );
+  const maxLines = Math.min(
+    30,
+    Math.max(baseLines, Math.round((2 * meanR) / (0.9 * o.unit))),
+  );
+  const lines = Math.round(
+    baseLines + (maxLines - baseLines) * (1 - intensity),
+  );
+
+  // Direction toward the light on the page
+  const Lx = Math.cos(o.light);
+  const Ly = Math.sin(o.light);
+
+  // The lines run along the branch direction b. They are stacked along a, which is perpendicular
+  // to b and points toward the light, so the arcs always bow the same way relative to the light.
+  const bx = Math.cos(k.heading);
+  const by = Math.sin(k.heading);
+  let ax = -by;
+  let ay = bx;
+  if (ax * Lx + ay * Ly < 0) {
+    ax = -ax;
+    ay = -ay;
+  }
+
+  const sinT = Math.sin(CONTOUR_TILT);
+  const cosT = Math.cos(CONTOUR_TILT);
+  const trimScale = intensity; // line ends are only trimmed while the light is strong
+
+  ctx.beginPath(); // all lines in one path, stroked once
+
+  for (let j = 0; j < lines; j++) {
+    // Latitude of this line. Evenly spaced in sin(lat), so the lines are evenly spaced across the knob.
+    // j = 0 is the line on the side away from the light.
+    const sinLat = -1 + (2 * (j + 0.5)) / lines;
+    const cosLat = Math.sqrt(1 - sinLat * sinLat);
+    const depth = (sinLat + 1) / 2; // 0 on the shadow side .. 1 on the lit side
+
+    // How much of the line is on the visible half of the ball (z >= 0): |lon| <= lonMax
+    const c0 = -(sinLat / cosLat) * Math.tan(CONTOUR_TILT);
+    if (c0 >= 1) continue; // whole line is on the far side
+    const lonMax = c0 <= -1 ? Math.PI : Math.acos(c0);
+
+    // Trim the ends, more for lines on the lit side (like inner lines of a ribbon group)
+    const trimA = (depth * 0.35 + hash01(j * 7, o.seed) * 0.12) * trimScale;
+    const trimB = (depth * 0.35 + hash01(j * 7 + 1, o.seed) * 0.12) * trimScale;
+
+    let down = false;
+    for (let i = 0; i <= CONTOUR_SAMPLES; i++) {
+      const s = -1 + (2 * i) / CONTOUR_SAMPLES; // position along the line, -1 .. 1
+      if (s < -1 + 2 * trimA || s > 1 - 2 * trimB) {
+        down = false;
+        continue;
+      }
+      const lon = s * lonMax;
+      const cosLon = Math.cos(lon);
+
+      // Point on the unit ball: along a, along b, and toward the viewer (z)
+      const A = sinLat * cosT - cosLat * cosLon * sinT;
+      const B = cosLat * Math.sin(lon);
+      const z = sinLat * sinT + cosLat * cosLon * cosT;
+      const px = ax * A + bx * B;
+      const py = ay * A + by * B;
+
+      // Same lighting as sphereDarkness: normal (px, py, z) against the 3D light
+      const lit = (px * Lx + py * Ly) * COS_E + z * SIN_E;
+      const dark = 1 - Math.min(1, Math.max(0, lit));
+      const thresh =
+        threshold + 0.08 * intensity * noise1(i * 0.35, o.seed + j * 17); // ragged ends
+      if (z < 0 || dark < thresh) {
+        down = false; // lit (or hidden) here: lift the pen
+        continue;
+      }
+
+      // Put the point on the knob: stretch it out to the knob's own rim (spikes included)
+      const rho = Math.hypot(px, py);
+      const theta = Math.atan2(py, px);
+      const r =
+        rimRadiusAt(k, theta) * rho +
+        noise1(i * 0.4, o.seed + j * 13) * 0.3 * o.unit;
+      const x = k.center.x + Math.cos(theta) * r;
+      const y = k.center.y + Math.sin(theta) * r;
+      if (down) ctx.lineTo(x, y);
+      else {
+        ctx.moveTo(x, y);
+        down = true;
+      }
+    }
+  }
+
   ctx.lineWidth = 0.8 * o.px;
   ctx.lineCap = "round";
   ctx.stroke();

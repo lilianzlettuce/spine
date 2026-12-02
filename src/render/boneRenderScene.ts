@@ -4,7 +4,11 @@ import { curveLength } from "../core/sampling";
 import { PAPER, INK, VINE_COLOR } from "../core/constants.ts";
 import { inkEdge, tracePolygon } from "./ribbon";
 import { hatchAlongNormal, hatchToContour } from "./hatching";
-import { hatchKnob, traceKnob } from "./jointShading";
+import {
+  hatchKnobCircular,
+  hatchKnobtoContour,
+  traceKnob,
+} from "./jointShading";
 import { getGeometry } from "./geometry";
 import { paperGrain } from "./paper";
 
@@ -90,7 +94,6 @@ export function renderScene(
       vineColor: o.vineColor ?? VINE_COLOR,
     });
   else if (o.style === "bone") {
-    // Both for now
     drawRibbonCord(ctx, scene, {
       light: o.light,
       shadeMode: "hatchContour",
@@ -101,12 +104,6 @@ export function renderScene(
       vineColor: o.vineColor ?? VINE_COLOR,
       jointColor: o.vineColor,
     });
-    /*drawLines(ctx, scene, {
-      light: o.light,
-      unit,
-      px,
-      showJoints: o.showJoints,
-    });*/
   }
 
   ctx.restore();
@@ -142,7 +139,7 @@ function inkOutline(
   ctx.globalAlpha = 1;
 }
 
-/** Fill the current path, then draw shading clipped to it. */
+/** Fill current path, then draw shading clipped to it. */
 function fillAndShade(
   ctx: CanvasRenderingContext2D,
   color: string,
@@ -163,13 +160,10 @@ function fillAndShade(
 /**
  * Ribbons + knobs + hatching + hand-drawn edges, in two passes:
  *
- *  A. Stroke EVERY shape's outline (double width).
- *  B. Fill + shade every shape back to front. Each fill hides the outlines of shapes beneath it,
- *     and hides its own inner half.
+ *  A. Stroke EVERY shape's outline (double width)
+ *  B. Fill + shade every shape back to front. Each fill hides the outlines of shapes beneath it
  *
- * What's left is the outline of the UNION of all shapes. A child that grows out of a knob has no
- * seam where they meet, and no boolean/path-union math was needed. Fills also cover shading
- * underneath, so layering still reads as depth.
+ * What's left is the outline of UNION of all shapes
  */
 function drawRibbonCord(
   ctx: CanvasRenderingContext2D,
@@ -190,29 +184,31 @@ function drawRibbonCord(
     const geo = getGeometry(spine, scene.seed, o.unit);
     const knobColor = o.jointColor || o.vineColor;
 
-    // ---- Pass A: outlines ----
+    // ---- Pass A: draw all outlines ----
     ctx.strokeStyle = INK;
-    for (const c of geo.order) {
-      const ribbon = geo.ribbons.get(c)!;
-      const seed = geo.seeds.get(c)!;
+    for (const curve of geo.order) {
+      // Ribbon outlines
+      const ribbon = geo.ribbons.get(curve)!;
+      const seed = geo.seeds.get(curve)!;
       inkOutline(ctx, ribbon.left, seed, o);
       inkOutline(ctx, ribbon.right, seed, o);
 
       // Close the open root end of the main curve (branch roots are inside their parent's knob)
-      if (c.level === 0)
+      if (curve.level === 0)
         inkOutline(ctx, [ribbon.right[0], ribbon.left[0]], seed, o);
 
-      for (const knob of geo.knobs.get(c) ?? []) {
+      // Knob outlines
+      for (const knob of geo.knobs.get(curve) ?? []) {
         inkOutline(ctx, [...knob.outline, knob.outline[0]], knob.seed, o);
       }
     }
 
     // ---- Pass B: fills + shading, back to front ----
-    for (const c of geo.order) {
-      const ribbon = geo.ribbons.get(c)!;
-      const seed = geo.seeds.get(c)!;
+    for (const curve of geo.order) {
+      const ribbon = geo.ribbons.get(curve)!;
+      const seed = geo.seeds.get(curve)!;
 
-      // The ribbon body
+      // Branch's ribbon body
       tracePolygon(ctx, ribbon);
       fillAndShade(ctx, o.vineColor, () => {
         const shadeOpts = {
@@ -228,10 +224,10 @@ function drawRibbonCord(
           hatchToContour(ctx, ribbon, shadeOpts);
       });
 
-      // Tucked joints: redraw the parent's edge in front, so the child looks like it comes from behind
+      // Tucked joints: redraw parent's edge in front, so child looks like it comes from behind
       ctx.strokeStyle = INK;
       ctx.globalAlpha = 1;
-      for (const t of geo.tucks.get(c) ?? []) {
+      for (const t of geo.tucks.get(curve) ?? []) {
         const edge = (t.side > 0 ? t.ribbon.left : t.ribbon.right).slice(
           t.i0,
           t.i1 + 1,
@@ -244,18 +240,28 @@ function drawRibbonCord(
         });
       }
 
-      // Knobs sit on top of their parent AND hide the roots of the children that flare out of them
-      for (const knob of geo.knobs.get(c) ?? []) {
+      // Knobs - sit on top of parent AND hide the roots of the children
+      for (const knob of geo.knobs.get(curve) ?? []) {
         traceKnob(ctx, knob);
-        fillAndShade(ctx, knobColor, () =>
-          hatchKnob(ctx, knob, {
-            light: o.light,
-            unit: o.unit,
-            px: o.px,
-            seed: knob.seed,
-            intensity: o.shadingIntensity,
-          }),
-        );
+        fillAndShade(ctx, knobColor, () => {
+          if (o.shadeMode === "hatchNormal") {
+            hatchKnobCircular(ctx, knob, {
+              light: o.light,
+              unit: o.unit,
+              px: o.px,
+              seed: knob.seed,
+              intensity: o.shadingIntensity,
+            });
+          } else {
+            hatchKnobtoContour(ctx, knob, {
+              light: o.light,
+              unit: o.unit,
+              px: o.px,
+              seed: knob.seed,
+              intensity: o.shadingIntensity,
+            });
+          }
+        });
       }
     }
 
