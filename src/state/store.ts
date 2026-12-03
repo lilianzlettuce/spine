@@ -142,7 +142,7 @@ export const boneStore = create<BoneToolState>()((set, get) => ({
   drawMode: "auto",
   renderMode: "bone",
   vineColor: "#db5353",
-  shadingIntensity: 1,
+  shadingIntensity: 0.7,
 
   setArchetype: (archetype) =>
     set({
@@ -293,7 +293,9 @@ export const spineStore = create<SpineToolState>()((set, get) => ({
   setVertebraScale: (vertebraScale) => set({ vertebraScale }),
 }));
 
-const toolStores: Partial<Record<"flesh" | "ink", ReturnType<typeof createToolStore>>> = {};
+const toolStores: Partial<
+  Record<"flesh" | "ink", ReturnType<typeof createToolStore>>
+> = {};
 
 export function getToolStore(toolId: "bone"): BoneToolStore;
 export function getToolStore(toolId: "spine"): SpineToolStore;

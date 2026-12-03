@@ -11,9 +11,9 @@ export interface JointStyle {
   kind: "knob" | "flat" | "tuck";
   size: number; // knob radius ÷ the parent's half-width at the junction (1 = no bulge)
   offset: number; // knob centre shifted toward the child, in knob radii
-  lobes: number; // bumps around the rim (0 = plain circle)
-  lobeAmp: number; // bump height as a fraction of the radius
-  lobeSharp: number; // 1 = soft round bumps … 7 = spikes
+  lobes: number; // bumps around the rim that make the knob lopsided (0 = plain circle)
+  lobeAmp: number; // bump height (scaled by LOBE_GAIN in jointShading.ts)
+  lobeSharp: number; // 1 = broad soft swells … 7+ = narrow, defined ridges
   swell: number; // 0–1: how strongly the PARENT thickens toward the knob
   flare: number; // 0–1: how strongly the CHILD's root flares into the knob
 }
@@ -39,9 +39,21 @@ export const JOINT_PRESETS: Record<string, JointArchetype> = {
     flatChance: 0.25,
     size: [1.5, 2.1],
     offset: [0, 0.3],
-    lobes: [1, 1],
-    lobeAmp: [1, 1],
-    lobeSharp: [7, 7],
+    lobes: [0, 1],
+    lobeAmp: [0.4, 0.6],
+    lobeSharp: [1, 3],
+    swell: [0.2, 1],
+    flare: [0, 1],
+  },
+  // more lobes
+  moreLobes: {
+    tuckChance: 0,
+    flatChance: 0.25,
+    size: [1.5, 2.1],
+    offset: [0, 0.3],
+    lobes: [0, 7],
+    lobeAmp: [0.4, 0.6],
+    lobeSharp: [1, 3],
     swell: [0.2, 1],
     flare: [0, 1],
   },
@@ -51,8 +63,8 @@ export const JOINT_PRESETS: Record<string, JointArchetype> = {
     flatChance: 0.2,
     size: [1.6, 2.4],
     offset: [0.1, 0.4],
-    lobes: [0, 1],
-    lobeAmp: [0, 0.5],
+    lobes: [1, 2],
+    lobeAmp: [0.01, 0.5],
     lobeSharp: [1, 1],
     swell: [0.2, 0.8],
     flare: [0.4, 0.8],
@@ -63,13 +75,13 @@ export const JOINT_PRESETS: Record<string, JointArchetype> = {
     flatChance: 0.25,
     size: [1.5, 2],
     offset: [0, 1],
-    lobes: [0, 2],
-    lobeAmp: [1, 1],
-    lobeSharp: [1, 9],
-    swell: [0.2, 0.5],
-    flare: [1, 1],
+    lobes: [1, 2],
+    lobeAmp: [0.05, 0.5],
+    lobeSharp: [1, 3],
+    swell: [0.2, 1],
+    flare: [0, 1],
   },
-  // lots of spiky, lobed knuckles
+  // lumpy knuckles with many narrow, ridgy lobes
   spiky: {
     tuckChance: 0.1,
     flatChance: 0.1,

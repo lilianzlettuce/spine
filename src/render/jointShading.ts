@@ -1,6 +1,7 @@
 /**
  * Knob = the rounded body at a junction.
- * Outline: a closed polygon with radius r(θ) around a centre. It is a round blob, optionally with spikes (see makeSpikes)
+ * Outline: a closed polygon with radius r(θ) around a centre. It is a round blob, optionally made
+ *          lopsided by a few smooth lobes on the rim (see makeLobes)
  * Shading: treat it as a sphere. Two hatching styles:
  *   hatchKnobCircular  - concentric arcs that only appear on the side facing away from the light
  *   hatchKnobtoContour - parallel curved lines that run along the branch direction and bow around
@@ -15,13 +16,12 @@ export interface Knob {
   center: Pt;
   radii: number[]; // rim radius at each of N evenly spaced angles
   outline: Pt[]; // the same rim as points
-  spikes?: Spike[]; // optional spikes on the rim
+  lobes: Lobe[]; // bumps on the rim (empty = plain round knob)
   heading: number; // direction (radians) the child branch leaves in; the contour hatching follows it
   seed: number;
 }
 
-// Number of points around the rim of a knob. More points = smoother outline (and sharper spike
-// tips), slower to draw
+// Number of points around the rim of a knob. More points = smoother outline, slower to draw
 const KNOB_POINTS = 96;
 
 // Adjusts spacing between contour lines - 1 = even spacing; larger = denser on shadow side, sparser toward light
@@ -29,101 +29,96 @@ const KNOB_POINTS = 96;
 const SPACING_EXPONENT = 1;
 
 // ---------------------------------------------------------------------------------------------
-// Spikes
+// Lobes
 // ---------------------------------------------------------------------------------------------
 
-const SPIKE_GAIN = 0.7; // spike height (in knob radii) per unit of style.lobeAmp
-const SPIKE_FLANK = 1; // flank steepness of a sharp spike (>1 so it flares smoothly into the circle)
-const SPIKE_AWAY_SPREAD = 1.0; // main spike sits within +-half of this (rad) of the side opposite the child
-const SPIKE_ANYWHERE_CHANCE = 0.15; // how often the main spike ignores "opposite the child"
-const SPIKE_CHILD_CLEARANCE = 0.7; // spikes stay at least this far (rad) from the child's direction
+const LOBE_GAIN = 2.2; // lobe height (in knob radii) per unit of style.lobeAmp
+const LOBE_RIDGE_POWER = 2; // how much narrower a fully "ridgy" lobe is than a soft one (>1, 1 = same)
+const LOBE_SKEW = 0.5; // max lopsidedness of a lobe: one flank up to this much wider, the other narrower (0 = symmetric)
+const LOBE_AWAY_SPREAD = 1.0; // main lobe sits within +-half of this (rad) of the side opposite the child
+const LOBE_ANYWHERE_CHANCE = 0.15; // how often the main lobe ignores "opposite the child"
+const LOBE_CHILD_CLEARANCE = 0.7; // lobes stay at least this far (rad) from the child's direction
 
-interface Spike {
-  angle: number; // direction of the tip (rad)
-  height: number; // tip height above the round rim, in knob radii
+interface Lobe {
+  angle: number; // direction of the lobe's peak (rad)
+  height: number; // peak height above the round rim, in knob radii
   halfWidth: number; // angular half-width of the base (rad)
-  sharp: number; // 0 = soft round bump, 1 = sharp spike
+  sharp: number; // 0 = broad soft swell, 1 = narrow ridge
+  skew: number; // -LOBE_SKEW..LOBE_SKEW: widens one flank and narrows the other
 }
 
 const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a)); // into (-PI, PI]
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 
 /**
- * Decide the spikes of one knob: 0, 1 or 2
- * style.lobes: 0 = none, 1 = one, 2 or more = one or two (decided by the seed)
- * Main spike usually points away from the child branch; second one sits to the side of it
+ * Decide the lobes of one knob (style.lobes of them, minus any that would cover the child).
+ * The main lobe usually sits opposite the child branch; the others fan out alternately to
+ * either side of it, each a bit smaller, so the knob reads as a lopsided, organic lump.
  */
-function makeSpikes(
+function makeLobes(
   childHeading: number,
   style: JointStyle,
   seed: number,
-): Spike[] {
+): Lobe[] {
   if (style.lobes <= 0 || style.lobeAmp <= 0) return [];
 
-  const sharp = clamp01((style.lobeSharp - 1) / 6); // lobeSharp 1 (round) .. 7 (sharp)
-  const base = {
-    height: style.lobeAmp * SPIKE_GAIN,
-    halfWidth: 1.2 - 0.8 * sharp, // sharp spikes are narrow
-    sharp,
-  };
+  const sharp = clamp01((style.lobeSharp - 1) / 6); // lobeSharp 1 (soft) .. 7 (ridgy)
+  const height = style.lobeAmp * LOBE_GAIN;
+  const halfWidth = 1.2 - 0.8 * sharp; // ridgy lobes are narrow
+  const skewOf = (i: number) => (hash01(40 + i, seed) * 2 - 1) * LOBE_SKEW;
   const farFromChild = (a: number) =>
-    Math.abs(wrapAngle(a - childHeading)) >= SPIKE_CHILD_CLEARANCE;
+    Math.abs(wrapAngle(a - childHeading)) >= LOBE_CHILD_CLEARANCE;
 
-  // Main spike: usually opposite the child, sometimes anywhere
-  let angle =
-    hash01(2, seed) < SPIKE_ANYWHERE_CHANCE
+  // Main lobe: usually opposite the child, sometimes anywhere
+  let main =
+    hash01(2, seed) < LOBE_ANYWHERE_CHANCE
       ? hash01(3, seed) * Math.PI * 2
-      : childHeading + Math.PI + (hash01(4, seed) - 0.5) * SPIKE_AWAY_SPREAD;
-  if (!farFromChild(angle)) angle += Math.PI;
-  const spikes: Spike[] = [{ ...base, angle }];
+      : childHeading + Math.PI + (hash01(4, seed) - 0.5) * LOBE_AWAY_SPREAD;
+  if (!farFromChild(main)) main += Math.PI;
+  const lobes: Lobe[] = [
+    { angle: main, height, halfWidth, sharp, skew: skewOf(0) },
+  ];
 
-  // Optional second, smaller spike beside the first
-  const wantTwo = style.lobes >= 2 && hash01(1, seed) >= 0.45;
-  if (wantTwo) {
-    const side = hash01(5, seed) < 0.5 ? 1 : -1;
-    const gap = 1.1 + 0.8 * hash01(6, seed);
-    let second = angle + side * gap;
-    if (!farFromChild(second)) second = angle - side * gap;
-    if (farFromChild(second)) {
-      spikes.push({
-        ...base,
-        angle: second,
-        height: base.height * (0.5 + 0.3 * hash01(7, seed)),
-      });
-    }
+  // Smaller lobes beside the main one
+  // They alternate sides, each pair steps further round rim
+  const firstSide = hash01(5, seed) < 0.5 ? 1 : -1;
+  const reach = [0, 0]; // how far round the rim each side has got so far (rad)
+  for (let i = 1; i < style.lobes; i++) {
+    const sideIdx = i % 2; // 1 = first side, 0 = other side
+    const side = sideIdx ? firstSide : -firstSide;
+    reach[sideIdx] += 1.1 + 0.8 * hash01(10 + 3 * i, seed); // gap from the previous lobe on this side
+    let angle = main + side * reach[sideIdx];
+    if (!farFromChild(angle)) angle = main - side * reach[sideIdx]; // try the mirror spot
+    if (!farFromChild(angle)) continue; // both spots would cover child: skip this lobe
+    lobes.push({
+      angle,
+      height: height * (0.1 + 0.5 * hash01(11 + 3 * i, seed)),
+      halfWidth,
+      sharp,
+      skew: skewOf(i),
+    });
   }
-  return spikes;
+  return lobes;
 }
 
 /**
- * Height profile of one spike, 1 at the tip and 0 at and beyond the edge of its base.
- * Zero slope at the base edge, so the spike joins the round knob smoothly.
- *   sharp = 0: a smooth dome (cosine)
- *   sharp = 1: a pointed tip (a corner at the top) with flared, concave flanks, like a horn
+ * Height profile of one lobe: 1 at the peak, 0 at and beyond the edge of its base.
+ *   sharp = 0: a broad smooth swell (cosine dome)
+ *   sharp = 1: the dome raised to LOBE_RIDGE_POWER, a narrower, more defined ridge
+ * skew makes the flank on the delta > 0 side wider (skew > 0) or narrower (skew < 0)
  */
-/*function spikeProfile(delta: number, halfWidth: number, sharp: number): number {
-  const d = Math.abs(delta) / halfWidth; // 0 at the tip, 1 at the edge of the base
+function lobeProfile(delta: number, lobe: Lobe): number {
+  const flankWidth = lobe.halfWidth * (1 + lobe.skew * Math.sign(delta));
+  const d = Math.abs(delta) / flankWidth; // 0 at the peak, 1 at the edge of the base
   if (d >= 1) return 0;
   const dome = 0.5 + 0.5 * Math.cos(Math.PI * d);
-  const horn = Math.pow(1 - d, SPIKE_FLANK);
-  return dome + (horn - dome) * sharp;
-}*/
-function spikeProfile(delta: number, halfWidth: number, sharp: number): number {
-  const sideWidth = halfWidth * (1 + 0.45 * -1 * Math.sign(delta)); // one flank wider than the other
-  const d = Math.abs(delta) / sideWidth;
-  if (d >= 1) return 0;
-  const dSoft =
-    (Math.hypot(d, TIP_ROUND) - TIP_ROUND) /
-    (Math.hypot(1, TIP_ROUND) - TIP_ROUND); // slightly rounded tip
-  const dome = 0.5 + 0.5 * Math.cos(Math.PI * dSoft);
-  const horn = Math.pow(1 - dSoft, SPIKE_FLANK);
-  return dome + (horn - dome) * sharp;
+  const ridge = Math.pow(dome, LOBE_RIDGE_POWER);
+  return dome + (ridge - dome) * lobe.sharp;
 }
-const TIP_ROUND = 0.04; // 0 = needle point, ~0.1 = blunt tip
 
 /**
  * @param pos          where the child attaches on the parent
- * @param childHeading heading of the child at its root (the spikes are placed relative to it)
+ * @param childHeading heading of the child at its root (the lobes are placed relative to it)
  * @param radius       base radius (world units)
  */
 export function buildKnob(
@@ -139,23 +134,20 @@ export function buildKnob(
     y: pos.y + Math.sin(childHeading) * style.offset * radius,
   };
 
-  // Snap each spike to the rim sample grid so its tip lands exactly on a vertex (not between two)
   const step = (Math.PI * 2) / KNOB_POINTS;
-  const spikes = makeSpikes(childHeading, style, seed);
-  for (const sp of spikes) sp.angle = Math.round(sp.angle / step) * step;
+  const lobes = makeLobes(childHeading, style, seed);
 
   const radii: number[] = [];
   const outline: Pt[] = [];
   for (let k = 0; k < KNOB_POINTS; k++) {
     const theta = k * step;
 
-    // Extra radius from the spikes (where two overlap, the taller one wins)
-    let spike = 0;
-    for (const sp of spikes) {
-      spike = Math.max(
-        spike,
-        sp.height *
-          spikeProfile(wrapAngle(theta - sp.angle), sp.halfWidth, sp.sharp),
+    // Extra radius from the lobes (where two overlap, the taller one wins)
+    let bump = 0;
+    for (const lobe of lobes) {
+      bump = Math.max(
+        bump,
+        lobe.height * lobeProfile(wrapAngle(theta - lobe.angle), lobe),
       );
     }
 
@@ -164,14 +156,14 @@ export function buildKnob(
       0.5 * noise1(3 * Math.cos(theta) + 10, seed) +
       0.5 * noise1(3 * Math.sin(theta) + 50, seed + 1);
 
-    const r = radius * (1 + spike) * (1 + 0.05 * wobble);
+    const r = radius * (1 + bump) * (1 + 0.05 * wobble);
     radii.push(r);
     outline.push({
       x: center.x + Math.cos(theta) * r,
       y: center.y + Math.sin(theta) * r,
     });
   }
-  return { center, radii, outline, heading: childHeading, seed, spikes };
+  return { center, radii, outline, lobes, heading: childHeading, seed };
 }
 
 /** Set the knob rim as the current path (for fill / clip). */
@@ -374,7 +366,7 @@ export function hatchKnobtoContour(
         continue;
       }
 
-      // Put the point on the knob: stretch it out to the knob's own rim (spikes included)
+      // Put the point on the knob: stretch it out to the knob's own rim (lobes included)
       const rho = Math.hypot(px, py);
       const theta = Math.atan2(py, px);
       const r =
@@ -393,30 +385,4 @@ export function hatchKnobtoContour(
   ctx.lineWidth = 0.8 * o.px;
   ctx.lineCap = "round";
   ctx.stroke();
-}
-
-/** Strokes that flow from the base toward a spike's tip, on its shadow side only. */
-export function hatchSpike(
-  ctx: CanvasRenderingContext2D,
-  k: Knob,
-  spike: Spike,
-  meanR: number,
-  o: { light: number; unit: number; seed: number; intensity: number },
-) {
-  const strokes = 2 + Math.round(4 * (1 - o.intensity));
-  const shadowSign = Math.sign(Math.sin(o.light - spike.angle)) || 1; // which flank faces away from the light
-  for (let i = 0; i < strokes; i++) {
-    const t = -shadowSign * ((i + 0.5) / strokes); // 0 at the spike's axis, 1 at the outer edge of the shadow flank
-    const startTheta = spike.angle + t * spike.halfWidth * 0.9;
-    ctx.beginPath();
-    for (let s = 0; s <= 1; s += 0.1) {
-      const theta = startTheta + (spike.angle - startTheta) * s * s; // bends toward the tip
-      const rim = rimRadiusAt(k, theta);
-      const r = meanR * 0.85 + (rim * 0.92 - meanR * 0.85) * s; // from inside the knob out to just inside the outline
-      const x = k.center.x + Math.cos(theta) * r,
-        y = k.center.y + Math.sin(theta) * r;
-      s === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
-    }
-    ctx.stroke();
-  }
 }

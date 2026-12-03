@@ -85,8 +85,7 @@ function buildGeometry(
       ) / 2;
     const radius = Math.max(style.size * half, 3 * unit);
 
-    // The parent swells toward the knob; the child's root flares out of it. Both fade out smoothly,
-    // so the silhouette flows into the knob instead of meeting it at a corner.
+    // The parent swells toward the knob; the child's root flares out of it-both fade out smoothly
     push(bumps, parent, {
       s: joint.parentS,
       half: radius,
