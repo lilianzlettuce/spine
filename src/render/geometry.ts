@@ -74,18 +74,24 @@ function buildGeometry(
       return;
     }
 
+    // Where on the child the junction is: its root (normal branch) or its END (a converging arm)
+    const childLen = curveLength(child.pts);
+    const childS = Math.min(joint.childS ?? 0, childLen);
+    const atChildEnd = childS > 0;
+
     // Knob radius is relative to how thick the parent is HERE (minimum keeps twig knobs visible)
-    const half =
-      baseWidth(
-        parent,
-        joint.parentS,
-        curveLength(parent.pts),
-        seeds.get(parent)!,
-        unit,
-      ) / 2;
+    const parentLen = curveLength(parent.pts);
+    let half =
+      baseWidth(parent, joint.parentS, parentLen, seeds.get(parent)!, unit) / 2;
+    // At a tapered tip (converging arms, fans on the main's tip) the parent is ~0 wide: size by the child instead
+    if (atChildEnd || joint.parentS >= parentLen * 0.98)
+      half = Math.max(
+        half,
+        0.8 * (baseWidth(child, 0, childLen, seeds.get(child)!, unit) / 2),
+      );
     const radius = Math.max(style.size * half, 3 * unit);
 
-    // The parent swells toward the knob; the child's root flares out of it-both fade out smoothly
+    // The parent swells toward the knob; the child flares into it at the junction-both fade out smoothly
     push(bumps, parent, {
       s: joint.parentS,
       half: radius,
@@ -93,22 +99,23 @@ function buildGeometry(
       strength: style.swell,
     });
     push(bumps, child, {
-      s: 0,
+      s: childS,
       half: radius,
       spread: radius * 2.0,
       strength: style.flare,
     });
 
+    // "blend": extra arms at a shared node merge their widths but don't stack another knob
+    if (style.kind === "blend") return;
+
+    // The knob leans toward the child's body: along it at its root, back along it at its end
+    const childTh = atChildEnd
+      ? (child.pts[child.pts.length - 1].th + Math.PI)
+      : child.pts[0].th;
     push(
       knobs,
       parent,
-      buildKnob(
-        joint,
-        child.pts[0].th,
-        radius,
-        style,
-        (sceneSeed * 977 + idx * 31) | 0,
-      ),
+      buildKnob(joint, childTh, radius, style, (sceneSeed * 977 + idx * 31) | 0),
     );
   });
 

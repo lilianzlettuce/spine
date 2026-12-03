@@ -11,6 +11,7 @@ import {
 } from "./jointShading";
 import { getGeometry } from "./geometry";
 import { paperGrain } from "./paper";
+import { drawMembranes } from "./membrane";
 
 export interface RenderOpts {
   w: number;
@@ -184,6 +185,14 @@ function drawRibbonCord(
     const geo = getGeometry(spine, scene.seed, o.unit);
     const knobColor = o.jointColor || o.vineColor;
 
+    // Fan membranes sit underneath everything
+    drawMembranes(ctx, spine, {
+      unit: o.unit,
+      px: o.px,
+      seed: scene.seed,
+      color: o.vineColor,
+    });
+
     // ---- Pass A: draw all outlines ----
     ctx.strokeStyle = INK;
     for (const curve of geo.order) {
@@ -288,6 +297,7 @@ function drawLines(
   ctx.strokeStyle = INK;
   ctx.lineCap = "round";
   for (const spine of scene.spines) {
+    drawMembranes(ctx, spine, { unit: o.unit, px: o.px, seed: scene.seed });
     for (const c of [...spine.curves].sort((a, b) => b.level - a.level)) {
       ctx.lineWidth = (WIDTH[c.level] ?? 0.7) * o.px;
       ctx.beginPath();

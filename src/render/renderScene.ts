@@ -3,6 +3,7 @@ import { curveLength } from "../core/sampling";
 import { buildRibbon, inkEdge, tracePolygon } from "./ribbon";
 import { hatchAlongNormal, hatchToContour } from "./hatching";
 import { paperGrain } from "./paper";
+import { drawMembranes } from "./membrane";
 import type { RenderMode } from "../core/types";
 import { VINE_COLOR, INK, PAPER } from "../core/constants.ts";
 
@@ -135,6 +136,7 @@ function drawRibbonCord(
     // Painter's algorithm: draw smallest children branches then main curve last
     // Fill each ribbon with paper colour to hide layers behind it
     const order = [...spine.curves].sort((a, b) => b.level - a.level);
+    drawMembranes(ctx, spine, { unit: o.unit, px: o.px, seed: scene.seed });
 
     // Draw each curve in order
     for (const c of order) {
@@ -244,6 +246,7 @@ function drawLines(
   ctx.strokeStyle = INK;
   ctx.lineCap = "round";
   for (let spine of scene.spines) {
+    drawMembranes(ctx, spine, { unit: o.unit, px: o.px, seed: scene.seed });
     for (const c of [...spine.curves].sort((a, b) => b.level - a.level)) {
       ctx.lineWidth = (WIDTH[c.level] ?? 0.7) * o.px;
       ctx.beginPath();

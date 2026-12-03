@@ -8,7 +8,7 @@ export type Range = [number, number];
  * Define the rendering of one individual joint junction
  */
 export interface JointStyle {
-  kind: "knob" | "flat" | "tuck";
+  kind: "knob" | "flat" | "tuck" | "blend"; // blend: widths merge but no knob body (extra arms at a shared node)
   size: number; // knob radius ÷ the parent's half-width at the junction (1 = no bulge)
   offset: number; // knob centre shifted toward the child, in knob radii
   lobes: number; // bumps around the rim that make the knob lopsided (0 = plain circle)

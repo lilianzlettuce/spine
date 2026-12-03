@@ -22,6 +22,7 @@ export interface Joint extends Pt {
   parentId: string;
   childId: string;
   parentS: number; // arc length along the parent where the child attaches
+  childS?: number; // arc length along the child at the junction (default 0 = its root; its length = it ENDS here)
   style: JointStyle;
 }
 
@@ -34,10 +35,20 @@ export interface Curve {
   pts: Sample[];
 }
 
+/** How the gaps between neighbouring fan lines are drawn */
+export type MembraneMode = "none" | "hatch" | "fill";
+
+/** A bundle of curves read as one surface (wing, fan, tendon bundle). Lines are ordered across the fan. */
+export interface Fan {
+  curveIds: string[];
+  membrane: MembraneMode;
+}
+
 // A group of curves (1 parent + however many children)
 export interface Spine {
   curves: Curve[];
   joints: Joint[]; // attachment points (future: joint components)
+  fans?: Fan[];
 }
 
 export interface SpineLike {
