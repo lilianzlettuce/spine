@@ -1,7 +1,6 @@
 /**
  * Knob = the rounded body at a junction.
- * Outline: a closed polygon with radius r(θ) around a centre. It is a round blob, optionally with
- * one or two spikes (see makeSpikes): never a symmetrical star.
+ * Outline: a closed polygon with radius r(θ) around a centre. It is a round blob, optionally with spikes (see makeSpikes)
  * Shading: treat it as a sphere. Two hatching styles:
  *   hatchKnobCircular  - concentric arcs that only appear on the side facing away from the light
  *   hatchKnobtoContour - parallel curved lines that run along the branch direction and bow around
@@ -16,6 +15,7 @@ export interface Knob {
   center: Pt;
   radii: number[]; // rim radius at each of N evenly spaced angles
   outline: Pt[]; // the same rim as points
+  spikes?: Spike[]; // optional spikes on the rim
   heading: number; // direction (radians) the child branch leaves in; the contour hatching follows it
   seed: number;
 }
@@ -24,12 +24,16 @@ export interface Knob {
 // tips), slower to draw
 const KNOB_POINTS = 96;
 
+// Adjusts spacing between contour lines - 1 = even spacing; larger = denser on shadow side, sparser toward light
+// Doesn't work properly atm - increasing it just makes most of the joint become unshaded
+const SPACING_EXPONENT = 1;
+
 // ---------------------------------------------------------------------------------------------
 // Spikes
 // ---------------------------------------------------------------------------------------------
 
-const SPIKE_GAIN = 2.2; // spike height (in knob radii) per unit of style.lobeAmp
-const SPIKE_FLANK = 2.2; // flank steepness of a sharp spike (>1 so it flares smoothly into the circle)
+const SPIKE_GAIN = 0.7; // spike height (in knob radii) per unit of style.lobeAmp
+const SPIKE_FLANK = 1; // flank steepness of a sharp spike (>1 so it flares smoothly into the circle)
 const SPIKE_AWAY_SPREAD = 1.0; // main spike sits within +-half of this (rad) of the side opposite the child
 const SPIKE_ANYWHERE_CHANCE = 0.15; // how often the main spike ignores "opposite the child"
 const SPIKE_CHILD_CLEARANCE = 0.7; // spikes stay at least this far (rad) from the child's direction
@@ -45,11 +49,9 @@ const wrapAngle = (a: number) => Math.atan2(Math.sin(a), Math.cos(a)); // into (
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 
 /**
- * Decide the spikes of one knob: none, 1 or 2 (never more).
- * style.lobes is only used as "how many spikes were asked for": 0 = none, 1 = one,
- * 2 or more = one or two (decided by the seed).
- * The main spike usually points away from the child branch; a second one sits to the side of it.
- * Neither points back into the child.
+ * Decide the spikes of one knob: 0, 1 or 2
+ * style.lobes: 0 = none, 1 = one, 2 or more = one or two (decided by the seed)
+ * Main spike usually points away from the child branch; second one sits to the side of it
  */
 function makeSpikes(
   childHeading: number,
@@ -99,13 +101,25 @@ function makeSpikes(
  *   sharp = 0: a smooth dome (cosine)
  *   sharp = 1: a pointed tip (a corner at the top) with flared, concave flanks, like a horn
  */
-function spikeProfile(delta: number, halfWidth: number, sharp: number): number {
+/*function spikeProfile(delta: number, halfWidth: number, sharp: number): number {
   const d = Math.abs(delta) / halfWidth; // 0 at the tip, 1 at the edge of the base
   if (d >= 1) return 0;
   const dome = 0.5 + 0.5 * Math.cos(Math.PI * d);
   const horn = Math.pow(1 - d, SPIKE_FLANK);
   return dome + (horn - dome) * sharp;
+}*/
+function spikeProfile(delta: number, halfWidth: number, sharp: number): number {
+  const sideWidth = halfWidth * (1 + 0.45 * -1 * Math.sign(delta)); // one flank wider than the other
+  const d = Math.abs(delta) / sideWidth;
+  if (d >= 1) return 0;
+  const dSoft =
+    (Math.hypot(d, TIP_ROUND) - TIP_ROUND) /
+    (Math.hypot(1, TIP_ROUND) - TIP_ROUND); // slightly rounded tip
+  const dome = 0.5 + 0.5 * Math.cos(Math.PI * dSoft);
+  const horn = Math.pow(1 - dSoft, SPIKE_FLANK);
+  return dome + (horn - dome) * sharp;
 }
+const TIP_ROUND = 0.04; // 0 = needle point, ~0.1 = blunt tip
 
 /**
  * @param pos          where the child attaches on the parent
@@ -157,7 +171,7 @@ export function buildKnob(
       y: center.y + Math.sin(theta) * r,
     });
   }
-  return { center, radii, outline, heading: childHeading, seed };
+  return { center, radii, outline, heading: childHeading, seed, spikes };
 }
 
 /** Set the knob rim as the current path (for fill / clip). */
@@ -243,7 +257,7 @@ export function hatchKnobCircular(
 // Contour hatching
 // ---------------------------------------------------------------------------------------------
 
-const CONTOUR_TILT = 0.5; // how far (rad) the lines' "pole" tips toward the viewer: bigger = more bowed lines
+const CONTOUR_TILT = 1; // how far (rad) the lines' "pole" tips toward the viewer: bigger = more bowed lines
 const CONTOUR_SAMPLES = 40; // points along each line
 
 /** Rim radius of the knob in direction theta, interpolated between the stored samples */
@@ -263,10 +277,6 @@ function rimRadiusAt(k: Knob, theta: number): number {
  * a curved arc, and the arcs are stacked across the branch's width. Each arc is only drawn where
  * the ball is dark, so the pen lifts where the light hits and strokes end naturally.
  *
- * Intensity works as it does for the ribbons: it sets how much of the ball counts as dark
- * (shadingThreshold), how many lines are used (few at full intensity, many as the light dims),
- * and how much the line ends are trimmed (ragged and fanned at full intensity, complete at 0).
- *
  * Call with the knob rim set as the clip region.
  */
 export function hatchKnobtoContour(
@@ -282,8 +292,8 @@ export function hatchKnobtoContour(
 ) {
   const intensity = Math.min(1, Math.max(0, o.intensity ?? 1));
   const threshold = shadingThreshold(intensity);
-  const n = k.radii.length;
-  const meanR = k.radii.reduce((a, b) => a + b, 0) / n;
+  const n = k.radii.length; // number of samples around rim
+  const meanR = k.radii.reduce((a, b) => a + b, 0) / n; // mean radius in world units
 
   // Number of lines across the knob: few when fully lit, many as the light dims
   const baseLines = Math.min(
@@ -294,7 +304,7 @@ export function hatchKnobtoContour(
     30,
     Math.max(baseLines, Math.round((2 * meanR) / (0.9 * o.unit))),
   );
-  const lines = Math.round(
+  const numLines = Math.round(
     baseLines + (maxLines - baseLines) * (1 - intensity),
   );
 
@@ -317,12 +327,14 @@ export function hatchKnobtoContour(
   const cosT = Math.cos(CONTOUR_TILT);
   const trimScale = intensity; // line ends are only trimmed while the light is strong
 
-  ctx.beginPath(); // all lines in one path, stroked once
-
-  for (let j = 0; j < lines; j++) {
-    // Latitude of this line. Evenly spaced in sin(lat), so the lines are evenly spaced across the knob.
-    // j = 0 is the line on the side away from the light.
-    const sinLat = -1 + (2 * (j + 0.5)) / lines;
+  // Draw all lines in one path, stroked once
+  // j = 0 is the line on the side away from light source
+  ctx.beginPath();
+  for (let j = 0; j < numLines; j++) {
+    // Latitude of this line
+    const u = (j + 0.5) / numLines; // line's position along knob
+    const sinLat = -1 + 2 * Math.pow(u, SPACING_EXPONENT); // -1 .. 1, denser on the shadow side
+    //const sinLat = -1 + (2 * (j + 0.5)) / numLines;
     const cosLat = Math.sqrt(1 - sinLat * sinLat);
     const depth = (sinLat + 1) / 2; // 0 on the shadow side .. 1 on the lit side
 
@@ -381,4 +393,30 @@ export function hatchKnobtoContour(
   ctx.lineWidth = 0.8 * o.px;
   ctx.lineCap = "round";
   ctx.stroke();
+}
+
+/** Strokes that flow from the base toward a spike's tip, on its shadow side only. */
+export function hatchSpike(
+  ctx: CanvasRenderingContext2D,
+  k: Knob,
+  spike: Spike,
+  meanR: number,
+  o: { light: number; unit: number; seed: number; intensity: number },
+) {
+  const strokes = 2 + Math.round(4 * (1 - o.intensity));
+  const shadowSign = Math.sign(Math.sin(o.light - spike.angle)) || 1; // which flank faces away from the light
+  for (let i = 0; i < strokes; i++) {
+    const t = -shadowSign * ((i + 0.5) / strokes); // 0 at the spike's axis, 1 at the outer edge of the shadow flank
+    const startTheta = spike.angle + t * spike.halfWidth * 0.9;
+    ctx.beginPath();
+    for (let s = 0; s <= 1; s += 0.1) {
+      const theta = startTheta + (spike.angle - startTheta) * s * s; // bends toward the tip
+      const rim = rimRadiusAt(k, theta);
+      const r = meanR * 0.85 + (rim * 0.92 - meanR * 0.85) * s; // from inside the knob out to just inside the outline
+      const x = k.center.x + Math.cos(theta) * r,
+        y = k.center.y + Math.sin(theta) * r;
+      s === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
 }

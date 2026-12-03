@@ -10,10 +10,9 @@ export function hash01(i: number, seed: number): number {
 }
 
 /**
- * Smooth 1D "value noise" in [-1, 1].
- * Picks a random value at every integer x and blends between neighbors with a
- * smoothstep curve. Small changes in x give small changes in the result, which
- * is what makes it look like a steady hand rather than static.
+ * Smooth 1D "value noise" in [-1, 1]
+ * Picks a random value at every integer x and blends between neighbors with a smoothstep curve
+ * Small changes in x give small changes in the result
  *   noise1(s / 40, seed) -> slow drift (40 units per "wave")
  *   noise1(s / 6,  seed) -> fast tremble
  */
@@ -21,7 +20,7 @@ export function noise1(x: number, seed: number): number {
   const i = Math.floor(x);
   const f = x - i;
   const u = f * f * (3 - 2 * f); // smoothstep easing
-  const a = hash01(i, seed);
-  const b = hash01(i + 1, seed);
-  return (a + (b - a) * u) * 2 - 1;
+  const a = hash01(i, seed); // random value at integer i
+  const b = hash01(i + 1, seed); // random value at integer i+1
+  return (a + (b - a) * u) * 2 - 1; // blend, then remap to [-1, 1]
 }

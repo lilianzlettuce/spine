@@ -203,7 +203,7 @@ function drawRibbonCord(
       }
     }
 
-    // ---- Pass B: fills + shading, back to front ----
+    // ---- Pass B: fills + shading, one curve at a time, back to front ----
     for (const curve of geo.order) {
       const ribbon = geo.ribbons.get(curve)!;
       const seed = geo.seeds.get(curve)!;

@@ -101,12 +101,12 @@ export function renderScene(
       vineColor: o.vineColor ?? VINE_COLOR,
       jointColor: o.vineColor,
     });
-    drawLines(ctx, scene, {
+    /*drawLines(ctx, scene, {
       light: o.light,
       unit,
       px,
       showJoints: o.showJoints,
-    });
+    });*/
   }
 
   ctx.restore();
@@ -144,7 +144,7 @@ function drawRibbonCord(
       // Build outline from spine
       const ribbon = buildRibbon(c, seed, o.unit);
 
-      // Fill with paper color
+      // Fill with color
       tracePolygon(ctx, ribbon);
       ctx.fillStyle = o.vineColor;
       ctx.globalAlpha = 1;
