@@ -3,6 +3,7 @@ import { getToolStore } from "../../../state/store";
 import type { RenderMode, DrawMode } from "../../../core/types";
 import { useStore } from "zustand";
 import { useShallow } from "zustand/react/shallow";
+import { ArchetypeParams } from "./ArchetypeParams";
 
 export function Controls({ title = "Bone Tool" }: { title?: string }) {
   const store = getToolStore("bone");
@@ -50,22 +51,10 @@ export function Controls({ title = "Bone Tool" }: { title?: string }) {
   );
 
   return (
-    <aside className="w-full sm:w-64 p-4 flex flex-col gap-3 border-r border-gray-200 bg-gray-50">
+    <aside className="w-full sm:w-75 overflow-y-scroll p-4 flex flex-col gap-3 border-r border-gray-200 bg-gray-50">
       <h1>{title}</h1>
 
       <div className="flex flex-row flex-wrap items-center gap-2 sm:flex-col">
-        <label>
-          Archetype
-          <select
-            value={archetype}
-            onChange={(e) => setArchetype(e.target.value as ArchetypeName)}
-          >
-            {ARCHETYPE_NAMES.map((n) => (
-              <option key={n}>{n}</option>
-            ))}
-          </select>
-        </label>
-
         <label>
           Render Mode
           <select
@@ -152,6 +141,21 @@ export function Controls({ title = "Bone Tool" }: { title?: string }) {
             onChange={(e) => setVineColor(e.target.value)}
           />
         </div>
+
+        <label>
+          Archetype
+          <select
+            value={archetype}
+            onChange={(e) => setArchetype(e.target.value as ArchetypeName)}
+          >
+            {ARCHETYPE_NAMES.map((n) => (
+              <option key={n}>{n}</option>
+            ))}
+          </select>
+        </label>
+
+        {/* per-variable overrides; reset whenever the archetype changes */}
+        <ArchetypeParams />
       </div>
     </aside>
   );

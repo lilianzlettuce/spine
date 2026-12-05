@@ -95,7 +95,11 @@ export const JOINT_PRESETS: Record<string, JointArchetype> = {
   },
 };
 
-/** Pure: roll one joint style. Use dedicated rng so adding joints never changes branch layout. */
+/** Editable deep copy of joint preset matching an archetype name (same fallback as generate) */
+export const defaultJointParams = (name: string): JointArchetype =>
+  structuredClone(JOINT_PRESETS[name] ?? JOINT_PRESETS.simple);
+
+/** Pure: roll one joint style. Use dedicated rng so adding joints doesn't change branch layout */
 export function makeJointStyle(
   rng: Rng,
   archetype: JointArchetype,

@@ -1,7 +1,15 @@
 import { create } from "zustand";
-import { generate } from "../core/generate";
+import { generate, type GenParams } from "../core/generate";
 import { samplesFromStroke } from "../core/curves";
-import type { ArchetypeName } from "../core/archetypes";
+import {
+  defaultCurveParams,
+  type Archetype,
+  type ArchetypeName,
+} from "../core/archetypes";
+import {
+  defaultJointParams,
+  type JointArchetype,
+} from "../core/jointArchetypes";
 import type { RenderMode, DrawMode, Scene, Pt } from "../core/types";
 import type { StoreApi, UseBoundStore } from "zustand";
 
@@ -29,7 +37,11 @@ interface ToolState {
 
 export interface BoneToolState extends ToolState {
   shadingIntensity: number;
+  curveParams: Archetype; // editable copy of the archetype's curve preset
+  jointParams: JointArchetype; // editable copy of the archetype's joint preset
   setShadingIntensity: (intensity: number) => void;
+  setCurveParams: (p: Archetype) => void;
+  setJointParams: (p: JointArchetype) => void;
 }
 
 export interface SpineToolState extends ToolState {
@@ -44,6 +56,12 @@ type BoneToolStore = UseBoundStore<StoreApi<BoneToolState>>;
 type SpineToolStore = UseBoundStore<StoreApi<SpineToolState>>;
 
 const INITIAL_SEED = 69;
+
+// Current user-edited generation params of the bone store
+const boneParams = (s: BoneToolState): GenParams => ({
+  curve: s.curveParams,
+  joint: s.jointParams,
+});
 
 // Create a new store for a tool
 function createToolStore() {
@@ -143,23 +161,33 @@ export const boneStore = create<BoneToolState>()((set, get) => ({
   renderMode: "bone",
   vineColor: "#db5353",
   shadingIntensity: 0.7,
+  curveParams: defaultCurveParams("simple"),
+  jointParams: defaultJointParams("simple"),
 
-  setArchetype: (archetype) =>
+  setArchetype: (archetype) => {
+    // a new archetype resets all params to its defaults
+    const params: GenParams = {
+      curve: defaultCurveParams(archetype),
+      joint: defaultJointParams(archetype),
+    };
     set({
       archetype,
+      curveParams: params.curve,
+      jointParams: params.joint,
       scene: {
         seed: get().seed,
         archetype,
-        spines: [generate(archetype, get().seed)],
+        spines: [generate(archetype, get().seed, [], params)],
       },
-    }),
+    });
+  },
   setSeed: (seed) =>
     set({
       seed,
       scene: {
         seed,
         archetype: get().archetype,
-        spines: [generate(get().archetype, seed)],
+        spines: [generate(get().archetype, seed, [], boneParams(get()))],
       },
     }),
   regenerate: () => {
@@ -169,7 +197,7 @@ export const boneStore = create<BoneToolState>()((set, get) => ({
       scene: {
         seed,
         archetype: get().archetype,
-        spines: [generate(get().archetype, seed)],
+        spines: [generate(get().archetype, seed, [], boneParams(get()))],
       },
     });
   },
@@ -182,7 +210,12 @@ export const boneStore = create<BoneToolState>()((set, get) => ({
         archetype: get().archetype,
         spines: [
           ...get().scene.spines,
-          generate(get().archetype, newSeed, newMainCurveSamples),
+          generate(
+            get().archetype,
+            newSeed,
+            newMainCurveSamples,
+            boneParams(get()),
+          ),
         ],
       },
     });
@@ -197,7 +230,9 @@ export const boneStore = create<BoneToolState>()((set, get) => ({
           ? {
               seed: get().seed,
               archetype: get().archetype,
-              spines: [generate(get().archetype, get().seed)],
+              spines: [
+                generate(get().archetype, get().seed, [], boneParams(get())),
+              ],
             }
           : {
               seed: get().seed,
@@ -208,6 +243,15 @@ export const boneStore = create<BoneToolState>()((set, get) => ({
   setRenderMode: (renderMode) => set({ renderMode }),
   setVineColor: (vineColor) => set({ vineColor }),
   setShadingIntensity: (shadingIntensity) => set({ shadingIntensity }),
+  // param edits regenerate the auto scene; in draw mode they apply to the next stroke
+  setCurveParams: (curveParams) => {
+    set({ curveParams });
+    if (get().drawMode === "auto") get().setSeed(get().seed);
+  },
+  setJointParams: (jointParams) => {
+    set({ jointParams });
+    if (get().drawMode === "auto") get().setSeed(get().seed);
+  },
 }));
 
 export const spineStore = create<SpineToolState>()((set, get) => ({

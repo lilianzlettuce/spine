@@ -233,4 +233,8 @@ export const ARCHETYPES = {
 export type ArchetypeName = keyof typeof ARCHETYPES;
 export const ARCHETYPE_NAMES = Object.keys(ARCHETYPES) as ArchetypeName[];
 
+/** Editable deep copy of an archetype's preset (so UI edits don't mutate ARCHETYPES) */
+export const defaultCurveParams = (name: ArchetypeName): Archetype =>
+  structuredClone(ARCHETYPES[name]);
+
 // TODO: antler (dichotomous forks)

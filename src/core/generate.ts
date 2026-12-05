@@ -21,8 +21,15 @@ import {
 import {
   JOINT_PRESETS,
   makeJointStyle,
+  type JointArchetype,
   type JointStyle,
 } from "./jointArchetypes";
+
+/** User-tweaked parameters that override archetype's presets */
+export interface GenParams {
+  curve: Archetype;
+  joint: JointArchetype;
+}
 
 const STEP = 3; // sample spacing of generated child curves
 
@@ -66,12 +73,14 @@ export function generate(
   name: ArchetypeName,
   seed: number,
   mainCurveSamples: Sample[] = [],
+  params?: GenParams,
 ) {
-  const A: Archetype = ARCHETYPES[name];
+  const A: Archetype = params?.curve ?? ARCHETYPES[name];
   const rng = mulberry32(seed);
   // Separate stream for joint looks: the branch layout stays identical to before
   const jointRng = mulberry32((seed ^ 0x9e3779b9) >>> 0);
-  const jointArchetype = JOINT_PRESETS[name] ?? JOINT_PRESETS.simple;
+  const jointArchetype =
+    params?.joint ?? JOINT_PRESETS[name] ?? JOINT_PRESETS.simple;
 
   const curves: Curve[] = [];
   const joints: Joint[] = [];
@@ -173,8 +182,7 @@ export function generate(
   // Target-based features run AFTER free growth on their own rng streams, so archetypes
   // without them (and the free-grown layout of those with them) are unchanged.
   const fans: Fan[] = [];
-  if (A.converge)
-    converge(A.converge, mulberry32((seed ^ 0x85ebca6b) >>> 0));
+  if (A.converge) converge(A.converge, mulberry32((seed ^ 0x85ebca6b) >>> 0));
   if (A.fans) makeFans(A.fans, mulberry32((seed ^ 0xc2b2ae35) >>> 0));
 
   return { curves, joints, fans };
@@ -219,7 +227,8 @@ export function generate(
       while (picks.length < nArms && host !== main) {
         const s = r.range(0.08, 0.92) * mainLen;
         const p = pointAtDistance(main.pts, s);
-        if (Math.hypot(p.x - node.x, p.y - node.y) > 50) picks.push({ c: main, s });
+        if (Math.hypot(p.x - node.x, p.y - node.y) > 50)
+          picks.push({ c: main, s });
         else break;
       }
 
@@ -227,7 +236,9 @@ export function generate(
       const arms: Curve[] = [];
       for (const { c: src, s: s0 } of picks) {
         const srcLen = curveLength(src.pts);
-        const s = Math.min(0.95, Math.max(0.05, s0 / srcLen + r.gauss() * 0.08)) * srcLen;
+        const s =
+          Math.min(0.95, Math.max(0.05, s0 / srcLen + r.gauss() * 0.08)) *
+          srcLen;
         const p = pointAtDistance(src.pts, s);
         const chordTh = Math.atan2(node.y - p.y, node.x - p.x);
         // leave along whichever way the parent faces closer to the node
@@ -337,7 +348,10 @@ export function generate(
         const mid = Math.floor(nLines / 2);
         us.forEach((u, i) => {
           const poly = base.map((p) => {
-            const w = halfW * Math.pow(Math.max(0, Math.sin((Math.PI * p.s) / baseLen)), 0.8) * (2 * u - 1);
+            const w =
+              halfW *
+              Math.pow(Math.max(0, Math.sin((Math.PI * p.s) / baseLen)), 0.8) *
+              (2 * u - 1);
             const nrm = normalOf(p);
             return { x: p.x + nrm.x * w, y: p.y + nrm.y * w };
           });
@@ -352,7 +366,14 @@ export function generate(
           if (i !== mid) return;
           // the middle strand carries the joints at both ends
           joints.push(
-            { x: pA.x, y: pA.y, parentId: host.id, childId: c.id, parentS: sA, style: endStyle(r, jointArchetype) },
+            {
+              x: pA.x,
+              y: pA.y,
+              parentId: host.id,
+              childId: c.id,
+              parentS: sA,
+              style: endStyle(r, jointArchetype),
+            },
             {
               x: pB.x,
               y: pB.y,
@@ -398,7 +419,8 @@ export function generate(
           { x: root.x, y: root.y, th: th0 - spread / 2 },
           STEP,
         );
-        for (const u of us) lines.push(lerpCurves(A, B, u, outlineAt(u, outline), STEP));
+        for (const u of us)
+          lines.push(lerpCurves(A, B, u, outlineAt(u, outline), STEP));
       } else {
         // Streamlines of a radial-plus-rotation field centred on the root
         const rot = (r.next() < 0.5 ? 1 : -1) * swing;
@@ -407,7 +429,10 @@ export function generate(
         const r0 = 6;
         for (const u of us) {
           const a = th0 + (u - 0.5) * spread;
-          let q = { x: root.x + Math.cos(a) * r0, y: root.y + Math.sin(a) * r0 };
+          let q = {
+            x: root.x + Math.cos(a) * r0,
+            y: root.y + Math.sin(a) * r0,
+          };
           const poly: Pt[] = [root, q];
           const lineLen = len * outlineAt(u, outline);
           for (let s = r0; s < lineLen; s += STEP) {
